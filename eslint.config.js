@@ -1,4 +1,3 @@
-import { existsSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
 
 import js from '@eslint/js'
@@ -12,152 +11,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-const fsExistsCache = new Map()
-const cachedIsDirectory = path => {
-  if (!fsExistsCache.has(path)) {
-    fsExistsCache.set(path, existsSync(path) && statSync(path).isDirectory())
-  }
-  return fsExistsCache.get(path)
-}
-
-const featuresDir = join(import.meta.dirname, 'src', 'features')
-
-const isFeatureDomain = dirPath => {
-  const key = `domain:${dirPath}`
-  if (fsExistsCache.has(key)) return fsExistsCache.get(key)
-
-  if (!existsSync(dirPath) || !statSync(dirPath).isDirectory()) {
-    fsExistsCache.set(key, false)
-    return false
-  }
-
-  if (cachedIsDirectory(join(dirPath, 'features'))) {
-    fsExistsCache.set(key, true)
-    return true
-  }
-
-  try {
-    const hasDomainChild = readdirSync(dirPath, { withFileTypes: true })
-      .filter(e => e.isDirectory())
-      .some(e => isFeatureDomain(join(dirPath, e.name)))
-    fsExistsCache.set(key, hasDomainChild)
-    return hasDomainChild
-  } catch {
-    fsExistsCache.set(key, false)
-    return false
-  }
-}
-
-const featuresBarrelFileEnforcement = {
-  meta: {
-    type: 'problem',
-    docs: {
-      description: 'Imports from @/features/ outside of src/features must go through an index.ts barrel file',
-    },
-    messages: {
-      mustUseFeatureIndex: 'Import "@/features/{{imported}}" must go through an index.ts barrel file.',
-    },
-  },
-  create(context) {
-    return {
-      ImportDeclaration(node) {
-        const importPath = node.source.value
-        const filePath = context.filename || context.getFilename()
-
-        if (!importPath.startsWith('@/features/')) return
-
-        if (filePath.startsWith(featuresDir + '/') || filePath.startsWith(featuresDir + '\\')) return
-
-        const importRelative = importPath.slice('@/features/'.length)
-        const normalizedImport = importRelative.replace(/\/index(\.[a-z]+)?$/i, '')
-        const importAbsPath = join(featuresDir, ...normalizedImport.split('/'))
-
-        const hasIndex = ['index.ts', 'index.tsx', 'index.js'].some(f => existsSync(join(importAbsPath, f)))
-
-        if (!hasIndex) {
-          context.report({
-            node,
-            messageId: 'mustUseFeatureIndex',
-            data: { imported: importRelative },
-          })
-        }
-      },
-    }
-  },
-}
-
-const noFeatureBoundaryViolations = {
-  meta: {
-    type: 'problem',
-    docs: {
-      description: 'Prevent sibling feature folder imports and parent importing from child feature folder',
-    },
-    messages: {
-      siblingImport: '"{{current}}" cannot import from sibling "{{imported}}". Lift shared code to a common parent.',
-      parentFromChild: '"{{current}}" cannot import from its child "{{imported}}". Children depend on parents, not the other way around.',
-    },
-  },
-  create(context) {
-    const toFeatureDomainSegments = pathFromFeaturesRoot => {
-      const domainSegments = []
-      let fsPath = featuresDir
-
-      for (const seg of pathFromFeaturesRoot.split(/[\\/]/)) {
-        if (seg === 'features') {
-          fsPath = join(fsPath, seg)
-          continue
-        }
-        const candidatePath = join(fsPath, seg)
-        if (isFeatureDomain(candidatePath)) {
-          domainSegments.push(seg)
-          fsPath = candidatePath
-        } else {
-          break
-        }
-      }
-      return domainSegments
-    }
-
-    return {
-      ImportDeclaration(node) {
-        const importPath = node.source.value
-        const filePath = context.filename || context.getFilename()
-
-        if (!importPath.startsWith('@/features/')) return
-
-        const fileAfterFeatures = filePath.match(/[\\/]features[\\/](.+)/)
-        if (!fileAfterFeatures) return
-
-        const fileSegments = toFeatureDomainSegments(fileAfterFeatures[1])
-        if (fileSegments.length === 0) return
-
-        const importSegments = toFeatureDomainSegments(importPath.replace('@/features/', ''))
-        if (importSegments.length === 0) return
-
-        let commonLen = 0
-        while (
-          commonLen < fileSegments.length &&
-          commonLen < importSegments.length &&
-          fileSegments[commonLen] === importSegments[commonLen]
-        ) {
-          commonLen++
-        }
-
-        const current = fileSegments.join('/')
-        const imported = importSegments.join('/')
-
-        if (commonLen < fileSegments.length && commonLen < importSegments.length) {
-          context.report({ node, messageId: 'siblingImport', data: { current, imported } })
-          return
-        }
-
-        if (commonLen === fileSegments.length && importSegments.length > fileSegments.length) {
-          context.report({ node, messageId: 'parentFromChild', data: { current, imported } })
-        }
-      },
-    }
-  },
-}
+import { customRules } from './eslint/index.js'
 
 export default defineConfig([
   ...pluginQuery.configs['flat/recommended'],
@@ -185,14 +39,13 @@ export default defineConfig([
       perfectionist: perfectionist,
       'react-hooks': reactHooks,
       'unused-imports': unusedImports,
-      'custom-rules': {
-        rules: {
-          'no-feature-boundary-violations': noFeatureBoundaryViolations,
-          'features-barrel-file-enforcement': featuresBarrelFileEnforcement,
-        },
-      },
+      'custom-rules': customRules,
     },
     settings: {
+      features: {
+        srcDir: join(import.meta.dirname, 'src'),
+        checkedCommonFolders: ['consts', 'hooks', 'types', 'utils'],
+      },
       'import-x/resolver': {
         typescript: {
           alwaysTryTypes: true,
@@ -214,7 +67,9 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': 'warn',
       '@typescript-eslint/no-unused-vars': 'off',
       'unused-imports/no-unused-imports': 'error',
-      'custom-rules/no-feature-boundary-violations': 'error',
+      'custom-rules/feature-boundaries': 'error',
+      'custom-rules/feature-placement': 'error',
+      'custom-rules/feature-structure': 'error',
       'custom-rules/features-barrel-file-enforcement': 'error',
       'no-console': 'error',
       'no-alert': 'error',
