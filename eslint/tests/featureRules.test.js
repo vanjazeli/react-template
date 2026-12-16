@@ -15,9 +15,17 @@ const PROFILE_PAGE = 'src/features/protected/features/profile/features/ProfilePa
 const LOGIN_PAGE = 'src/features/guest/features/login/features/LoginPage/LoginPage.tsx'
 const FORMAT_TIME = 'src/features/protected/utils/formatTime.utils.ts'
 
+const HOME_INDEX = 'src/features/protected/features/home/index.ts'
+
+const leafIndex = (feature, page) => `export { ${page} } from '@/features/${feature}/features/${page}/${page}'\n`
+
 const BASE_TREE = {
+  [HOME_PAGE]: 'export const HomePage = () => null\n',
+  [HOME_INDEX]: leafIndex('protected/features/home', 'HomePage'),
   [PROFILE_PAGE]: 'export const ProfilePage = () => null\n',
+  'src/features/protected/features/profile/index.ts': leafIndex('protected/features/profile', 'ProfilePage'),
   [LOGIN_PAGE]: 'export const LoginPage = () => null\n',
+  'src/features/guest/features/login/index.ts': leafIndex('guest/features/login', 'LoginPage'),
 }
 
 const component = (name, imports = []) =>
@@ -27,6 +35,7 @@ const createProject = files => {
   const root = mkdtempSync(join(tmpdir(), 'feature-rules-'))
   const tree = { ...BASE_TREE, ...files }
   for (const [path, content] of Object.entries(tree)) {
+    if (content === null) continue
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), content)
   }
@@ -38,6 +47,7 @@ const createProject = files => {
       plugins: { 'custom-rules': customRules },
       settings: { features: { srcDir: join(root, 'src') } },
       rules: {
+        'custom-rules/feature-barrels': 'error',
         'custom-rules/feature-boundaries': 'error',
         'custom-rules/feature-placement': 'error',
         'custom-rules/feature-structure': 'error',
@@ -64,6 +74,8 @@ describe('feature-placement: code defined higher than where it is used', () => {
   it('example 2: a util used by two nested pages moves to their closest common feature', () => {
     const lint = createProject({
       [FORMAT_TIME]: 'export const formatTime = (date: Date) => date.toISOString()\n',
+      [HOME_PAGE]: null,
+      [HOME_INDEX]: null,
       [`${HOME}/home-main/features/HomeMainPage/HomeMainPage.tsx`]: component('HomeMainPage', [
         ['formatTime', '@/features/protected/utils/formatTime.utils'],
       ]),
@@ -234,46 +246,40 @@ describe('feature-boundaries: code used outside its own subtree', () => {
       'src/features/protected/features/profile/index.ts':
         "export { homeOnly } from '@/features/protected/features/home/features/HomePage/HomePage.utils'\n",
     })
-    const expected = consumer =>
-      `custom-rules/feature-boundaries: "${consumer}" can't import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ${consumer === 'protected/profile' ? 'index.ts' : 'ProfilePage.tsx'}) is "protected" → move it to src/features/protected/utils/homeOnly.utils.ts`
-    assert.deepEqual(lint('src/features/protected/features/profile/index.ts'), [expected('protected/profile')])
+    assert.deepEqual(lint('src/features/protected/features/profile/index.ts'), [
+      'custom-rules/feature-barrels: The index.ts of "protected/profile" can\'t re-export "@/features/protected/features/home/features/HomePage/HomePage.utils": it is outside this feature. A feature only exposes its own code.',
+      'custom-rules/feature-barrels: The index.ts of leaf feature "protected/profile" must export its page: export { ProfilePage } from \'@/features/protected/features/profile/features/ProfilePage/ProfilePage\'',
+    ])
     const unsaved = "export const ProfilePage = () => import('@/features/protected/features/home/features/HomePage/HomePage.utils')\n"
     assert.deepEqual(lint(PROFILE_PAGE, unsaved), [
       `custom-rules/feature-boundaries: "protected/profile/ProfilePage" can't import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ProfilePage.tsx, index.ts) is "protected" → move it to src/features/protected/utils/homeOnly.utils.ts`,
     ])
   })
-
-  it("a feature's index.ts is only for routes, setup and its parent's index.ts", () => {
-    const homeIndex = "export { HomePage } from '@/features/protected/features/home/features/HomePage/HomePage'\n"
-    const lint = createProject({
-      [HOME_PAGE]: 'export const HomePage = () => null\n',
-      'src/features/protected/features/home/index.ts': homeIndex,
-      'src/features/protected/index.ts': "export { HomePage } from '@/features/protected/features/home'\n",
-      'src/features/protected/components/Layout/Layout.tsx': component('Layout', [['HomePage', '@/features/protected/features/home']]),
-      [LOGIN_PAGE]: component('LoginPage', [['HomePage', '@/features/protected']]),
-      'src/routes/home.tsx': component('Route', [['HomePage', '@/features/protected']]),
-    })
-    assert.deepEqual(lint('src/features/protected/index.ts'), [])
-    assert.deepEqual(lint('src/routes/home.tsx'), [])
-    assert.deepEqual(lint('src/features/protected/components/Layout/Layout.tsx'), [
-      'custom-rules/feature-boundaries: "protected" can\'t import feature "protected/home" through its index.ts. Only routes, setup and the index.ts of its parent feature "protected" may import it.',
-    ])
-    assert.deepEqual(lint(LOGIN_PAGE), [
-      'custom-rules/feature-boundaries: "guest/login/LoginPage" can\'t import feature "protected" through its index.ts. Only routes and setup may import a top-level feature.',
-    ])
-  })
 })
 
 describe('features-barrel-file-enforcement', () => {
-  it('routes cannot bypass index.ts with re-exports or import()', () => {
+  it('routes cannot bypass index.ts with re-exports or import(), and get pointed to the closest feature', () => {
     const lint = createProject({
-      [HOME_PAGE]: 'export const HomePage = () => null\n',
       'src/routes/lazy.tsx':
         "export { HomePage } from '@/features/protected/features/home/features/HomePage/HomePage'\nexport const load = () => import('@/features/protected/features/home/features/HomePage/HomePage')\n",
     })
     const message =
-      'custom-rules/features-barrel-file-enforcement: Import "@/features/protected/features/home/features/HomePage/HomePage" must go through an index.ts barrel file.'
+      'custom-rules/features-barrel-file-enforcement: Import "@/features/protected/features/home/features/HomePage/HomePage" must go through a feature\'s index.ts (closest one: "@/features/protected/features/home").'
     assert.deepEqual(lint('src/routes/lazy.tsx'), [message, message])
+  })
+
+  it("only a feature's own index.ts counts, not a barrel inside a component folder", () => {
+    const lint = createProject({
+      [`${HOME}/HomePanel/HomePanel.tsx`]: 'export const HomePanel = () => null\n',
+      [`${HOME}/HomePanel/index.ts`]: "export { HomePanel } from '@/features/protected/features/home/features/HomePanel/HomePanel'\n",
+      'src/routes/home.tsx': component('Route', [
+        ['HomePage', '@/features/protected/features/home'],
+        ['HomePanel', '@/features/protected/features/home/features/HomePanel'],
+      ]),
+    })
+    assert.deepEqual(lint('src/routes/home.tsx'), [
+      'custom-rules/features-barrel-file-enforcement: Import "@/features/protected/features/home/features/HomePanel" must go through a feature\'s index.ts (closest one: "@/features/protected/features/home").',
+    ])
   })
 })
 
@@ -282,6 +288,7 @@ describe('feature-structure', () => {
     [
       'a features/ folder mixing features and components',
       {
+        [HOME_PAGE]: null,
         [`${HOME}/home-main/features/HomeMainPage/HomeMainPage.tsx`]: 'export const HomeMainPage = () => null\n',
         [`${HOME}/HomeShared/HomeShared.tsx`]: 'export const HomeShared = () => null\n',
       },
@@ -296,7 +303,10 @@ describe('feature-structure', () => {
     ],
     [
       'a PascalCase feature',
-      { 'src/features/protected/features/Settings/features/SettingsPage/SettingsPage.tsx': 'export const SettingsPage = () => null\n' },
+      {
+        'src/features/protected/features/Settings/features/SettingsPage/SettingsPage.tsx': 'export const SettingsPage = () => null\n',
+        'src/features/protected/features/Settings/index.ts': leafIndex('protected/features/Settings', 'SettingsPage'),
+      },
       'src/features/protected/features/Settings/features/SettingsPage/SettingsPage.tsx',
       'custom-rules/feature-structure: "Settings" has a features/ folder, so it is a feature, and feature folders must be kebab-case.',
     ],
@@ -322,4 +332,229 @@ describe('feature-structure', () => {
     const lint = createProject({ [HOME_PAGE]: 'export const HomePage = () => null\n' })
     for (const path of [HOME_PAGE, PROFILE_PAGE, LOGIN_PAGE]) assert.deepEqual(lint(path), [], path)
   })
+})
+
+describe('feature-barrels: what a feature exposes', () => {
+  const HOME_PANEL = `${HOME}/HomePanel/HomePanel.tsx`
+  const HOME_DIR = 'src/features/protected/features/home'
+  const PROTECTED_INDEX = 'src/features/protected/index.ts'
+  const pageExport = "export { HomePage } from '@/features/protected/features/home/features/HomePage/HomePage'"
+
+  it("a leaf's index.ts exports its page and anything else from inside the leaf", () => {
+    const lint = createProject({
+      [`${HOME_DIR}/components/templates/HomeLayout/HomeLayout.tsx`]: 'export const HomeLayout = () => null\n',
+      [`${HOME_DIR}/utils/homeLoader.utils.ts`]: 'export const homeLoader = () => null\n',
+      [`${HOME_DIR}/types/homeSearch.types.ts`]: 'export type HomeSearchT = { tab: string }\n',
+      [HOME_INDEX]: [
+        pageExport,
+        "export { HomeLayout } from '@/features/protected/features/home/components/templates/HomeLayout/HomeLayout'",
+        "export { homeLoader } from '@/features/protected/features/home/utils/homeLoader.utils'",
+        "export type { HomeSearchT } from '@/features/protected/features/home/types/homeSearch.types'",
+        '',
+      ].join('\n'),
+      'src/routes/home.tsx': component('Route', [['HomeLayout, HomePage, homeLoader', '@/features/protected/features/home']]),
+    })
+    for (const path of [
+      HOME_INDEX,
+      'src/routes/home.tsx',
+      `${HOME_DIR}/components/templates/HomeLayout/HomeLayout.tsx`,
+      `${HOME_DIR}/utils/homeLoader.utils.ts`,
+    ]) {
+      assert.deepEqual(lint(path), [], path)
+    }
+  })
+
+  it('export *, code in index.ts and re-exports from outside the feature are reported', () => {
+    const lint = createProject({
+      [FORMAT_TIME]: 'export const formatTime = (date: Date) => date.toISOString()\n',
+      [HOME_INDEX]: [
+        pageExport,
+        "export * from '@/features/protected/features/home/features/HomePage/HomePage'",
+        'export const version = 1',
+        "export { formatTime } from '@/features/protected/utils/formatTime.utils'",
+        "export { useState } from 'react'",
+        '',
+      ].join('\n'),
+    })
+    const onlyReExports =
+      "custom-rules/feature-barrels: The index.ts of \"protected/home\" may only contain named re-exports (export { … } from '…') of the feature's own code."
+    const outside = source =>
+      `custom-rules/feature-barrels: The index.ts of "protected/home" can't re-export "${source}": it is outside this feature. A feature only exposes its own code.`
+    assert.deepEqual(lint(HOME_INDEX), [
+      onlyReExports,
+      onlyReExports,
+      outside('@/features/protected/utils/formatTime.utils'),
+      outside('react'),
+    ])
+  })
+
+  it("a leaf's index.ts must export its page under its own name", () => {
+    const message =
+      'custom-rules/feature-barrels: The index.ts of leaf feature "protected/home" must export its page: export { HomePage } from \'@/features/protected/features/home/features/HomePage/HomePage\''
+    const lint = createProject({})
+    assert.deepEqual(lint(HOME_INDEX, ''), [message])
+    assert.deepEqual(
+      lint(HOME_INDEX, "export { HomePage as Home } from '@/features/protected/features/home/features/HomePage/HomePage'\n"),
+      [message]
+    )
+  })
+
+  it("a component's private files stay private, even for index.ts", () => {
+    const lint = createProject({
+      [`${HOME}/HomePage/HomePage.consts.ts`]: "export const HOME_QUERY = 'home'\n",
+      [HOME_INDEX]: `${pageExport}\nexport { HOME_QUERY } from '@/features/protected/features/home/features/HomePage/HomePage.consts'\n`,
+    })
+    assert.deepEqual(lint(HOME_INDEX), [
+      'custom-rules/feature-barrels: The index.ts of "protected/home" can\'t re-export "@/features/protected/features/home/features/HomePage/HomePage.consts": it is private to the component "HomePage". To expose it, move it to the feature\'s level: src/features/protected/features/home/consts/HOME_QUERY.consts.ts',
+    ])
+  })
+
+  it('a leaf without an index.ts is reported on its page', () => {
+    assert.deepEqual(createProject({ [HOME_INDEX]: null })(HOME_PAGE), [
+      'custom-rules/feature-barrels: Leaf feature "protected/home" needs an index.ts containing: export { HomePage } from \'@/features/protected/features/home/features/HomePage/HomePage\'',
+    ])
+  })
+
+  it("a parent feature's index.ts exports its own code, e.g. a layout for all of its pages", () => {
+    const layout = 'src/features/protected/components/templates/ProtectedLayout/ProtectedLayout.tsx'
+    const lint = createProject({
+      [layout]: 'export const ProtectedLayout = () => null\n',
+      [PROTECTED_INDEX]: "export { ProtectedLayout } from '@/features/protected/components/templates/ProtectedLayout/ProtectedLayout'\n",
+      'src/routes/_protected.tsx': component('Route', [['ProtectedLayout', '@/features/protected']]),
+    })
+    for (const path of [PROTECTED_INDEX, layout, 'src/routes/_protected.tsx']) assert.deepEqual(lint(path), [], path)
+  })
+
+  it("a parent feature's index.ts can't re-export its children's code, and can't be empty", () => {
+    const lint = createProject({
+      [`${HOME_DIR}/components/templates/HomeLayout/HomeLayout.tsx`]: 'export const HomeLayout = () => null\n',
+      [PROTECTED_INDEX]: [
+        "export { HomePage } from '@/features/protected/features/home'",
+        "export { HomeLayout } from '@/features/protected/features/home/components/templates/HomeLayout/HomeLayout'",
+        '',
+      ].join('\n'),
+    })
+    const child = source =>
+      `custom-rules/feature-barrels: The index.ts of "protected" can't re-export "${source}": it belongs to the child feature "protected/home". Export it from that feature's own index.ts.`
+    assert.deepEqual(lint(PROTECTED_INDEX), [
+      child('@/features/protected/features/home'),
+      child('@/features/protected/features/home/components/templates/HomeLayout/HomeLayout'),
+    ])
+    assert.deepEqual(lint(PROTECTED_INDEX, ''), [
+      'custom-rules/feature-barrels: The index.ts of "protected" exports nothing. Remove it, or use it to export the feature\'s own code (e.g. its layout).',
+    ])
+  })
+
+  it('a page is imported only by its own index.ts', () => {
+    const lint = createProject({
+      [HOME_PANEL]: component('HomePanel', [['HomePage', '@/features/protected/features/home/features/HomePage/HomePage']]),
+      [PROFILE_PAGE]: component('ProfilePage', [['HomePage', '@/features/protected/features/home/features/HomePage/HomePage']]),
+    })
+    const message = consumer =>
+      `custom-rules/feature-boundaries: "${consumer}" can't import HomePage: it is the entry point of "protected/home", and only that feature's index.ts may import it. Shared parts of a page belong in their own component.`
+    assert.deepEqual(lint(HOME_PANEL), [message('protected/home/HomePanel')])
+    assert.deepEqual(lint(PROFILE_PAGE), [message('protected/profile/ProfilePage')])
+  })
+
+  it("a feature's index.ts is only for routes and setup", () => {
+    const lint = createProject({
+      [LOGIN_PAGE]: component('LoginPage', [['HomePage', '@/features/protected/features/home']]),
+      'src/routes/home.tsx': component('Route', [['HomePage', '@/features/protected/features/home']]),
+    })
+    assert.deepEqual(lint('src/routes/home.tsx'), [])
+    assert.deepEqual(lint(LOGIN_PAGE), [
+      'custom-rules/feature-boundaries: "guest/login/LoginPage" can\'t import feature "protected/home" through its index.ts. A feature\'s index.ts is only for routes and setup.',
+    ])
+  })
+})
+
+describe('group folders: (name) only organizes, it is not a level', () => {
+  const PANEL = `${HOME}/(panels)/HomePanel/HomePanel.tsx`
+
+  it('a component in a group is still a sibling of the page', () => {
+    const lint = createProject({
+      [PANEL]: 'export const HomePanel = () => null\n',
+      [HOME_PAGE]: component('HomePage', [['HomePanel', '@/features/protected/features/home/features/(panels)/HomePanel/HomePanel']]),
+    })
+    assert.deepEqual(lint(PANEL), [])
+    assert.deepEqual(lint(HOME_PAGE), [])
+  })
+
+  it('placement suggestions keep the group in the path', () => {
+    const lint = createProject({
+      [PANEL]: component('HomePanel', [['panelWidth', '@/features/protected/utils/panelWidth.utils']]),
+      'src/features/protected/utils/panelWidth.utils.ts': 'export const panelWidth = () => 1\n',
+      [`${HOME}/(panels)/HomePanel/HomePanel.consts.ts`]: 'export const PANEL_SIZE = 1\n',
+      [HOME_PAGE]: component('HomePage', [
+        ['PANEL_SIZE', '@/features/protected/features/home/features/(panels)/HomePanel/HomePanel.consts'],
+      ]),
+    })
+    assert.deepEqual(lint('src/features/protected/utils/panelWidth.utils.ts'), [
+      'custom-rules/feature-placement: panelWidth.utils.ts lives in "protected" but is only used under "protected/home/HomePanel" (by HomePanel.tsx) → move it to src/features/protected/features/home/features/(panels)/HomePanel/HomePanel.utils.ts',
+    ])
+    assert.deepEqual(lint(HOME_PAGE), [
+      'custom-rules/feature-boundaries: "protected/home/HomePage" can\'t import HomePanel.consts.ts from "protected/home/HomePanel", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx) is "protected/home/HomePage" → move it to src/features/protected/features/home/features/HomePage/HomePage.consts.ts',
+    ])
+  })
+
+  it('the page and child features can sit in groups too', () => {
+    const settings = 'src/features/protected/features/(account)/settings'
+    const lint = createProject({
+      [HOME_PAGE]: null,
+      [`${HOME}/(pages)/HomePage/HomePage.tsx`]: 'export const HomePage = () => null\n',
+      [HOME_INDEX]: "export { HomePage } from '@/features/protected/features/home/features/(pages)/HomePage/HomePage'\n",
+      [`${settings}/features/SettingsPage/SettingsPage.tsx`]: 'export const SettingsPage = () => null\n',
+      [`${settings}/index.ts`]: leafIndex('protected/features/(account)/settings', 'SettingsPage'),
+    })
+    for (const path of [
+      HOME_INDEX,
+      `${HOME}/(pages)/HomePage/HomePage.tsx`,
+      `${settings}/index.ts`,
+      `${settings}/features/SettingsPage/SettingsPage.tsx`,
+    ]) {
+      assert.deepEqual(lint(path), [], path)
+    }
+  })
+})
+
+describe('feature-structure: pages, barrels and groups', () => {
+  const cases = [
+    [
+      'a leaf without <Name>Page',
+      { [HOME_PAGE]: null, [`${HOME}/HomePanel/HomePanel.tsx`]: 'export const HomePanel = () => null\n' },
+      `${HOME}/HomePanel/HomePanel.tsx`,
+      'custom-rules/feature-structure: Leaf feature "protected/home" has no HomePage. Every leaf has one entry component named after the feature: src/features/protected/features/home/features/HomePage/HomePage.tsx',
+    ],
+    [
+      'an index.ts inside a component folder',
+      {
+        [`${HOME}/HomePanel/HomePanel.tsx`]: 'export const HomePanel = () => null\n',
+        [`${HOME}/HomePanel/index.ts`]: "export { HomePanel } from '@/features/protected/features/home/features/HomePanel/HomePanel'\n",
+      },
+      `${HOME}/HomePanel/index.ts`,
+      'custom-rules/feature-structure: index.ts is only allowed at the root of a feature. Import components from their main file (e.g. HomePanel/HomePanel.tsx), not through a barrel.',
+    ],
+    [
+      'a group that is not kebab-case',
+      { [`${HOME}/(Panels)/HomePanel/HomePanel.tsx`]: 'export const HomePanel = () => null\n' },
+      `${HOME}/(Panels)/HomePanel/HomePanel.tsx`,
+      'custom-rules/feature-structure: Group folder "(Panels)" must be kebab-case inside parentheses, e.g. "(side-panels)".',
+    ],
+    [
+      'a group inside a group',
+      { [`${HOME}/(panels)/(side)/HomePanel/HomePanel.tsx`]: 'export const HomePanel = () => null\n' },
+      `${HOME}/(panels)/(side)/HomePanel/HomePanel.tsx`,
+      'custom-rules/feature-structure: Group folder "(side)" is inside another group. Groups only sit directly in a features/ folder and can\'t be nested.',
+    ],
+    [
+      'a loose file in a group',
+      { [`${HOME}/(panels)/helpers.ts`]: 'export const helper = () => 1\n' },
+      `${HOME}/(panels)/helpers.ts`,
+      "custom-rules/feature-structure: Files can't sit directly in a group folder (src/features/protected/features/home/features/(panels)). Put this file in a component or feature folder inside the group.",
+    ],
+  ]
+
+  for (const [name, files, path, message] of cases) {
+    it(name, () => assert.deepEqual(createProject(files)(path), [message]))
+  }
 })

@@ -67,6 +67,7 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': 'warn',
       '@typescript-eslint/no-unused-vars': 'off',
       'unused-imports/no-unused-imports': 'error',
+      'custom-rules/feature-barrels': 'error',
       'custom-rules/feature-boundaries': 'error',
       'custom-rules/feature-placement': 'error',
       'custom-rules/feature-structure': 'error',
