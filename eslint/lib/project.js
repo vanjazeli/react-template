@@ -90,15 +90,49 @@ export const getSnapshot = settings => {
   return snapshot
 }
 
+export const isGroupName = name => /^\(.*\)$/.test(name)
+
+export const toPascalCase = name =>
+  name
+    .split('-')
+    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+
 const internLevel = (snapshot, kind, name, dir, parent) => {
-  const key = parent.key ? `${parent.key}/${name}` : name
-  let level = snapshot.levels.get(key)
+  let level = snapshot.levels.get(dir)
   if (!level) {
+    const key = parent.key ? `${parent.key}/${name}` : name
     level = { kind, key, label: key, name, dir, parent, depth: parent.depth + 1 }
-    snapshot.levels.set(key, level)
+    snapshot.levels.set(dir, level)
   }
   return level
 }
+
+export const getFeaturesFolderChildren = (snapshot, featuresFolder) =>
+  (snapshot.children.get(featuresFolder) ?? [])
+    .filter(child => child.isDirectory)
+    .flatMap(child => {
+      const dir = join(featuresFolder, child.name)
+      if (isGroupName(child.name)) return getFeaturesFolderChildren(snapshot, dir)
+      return [{ name: child.name, dir, isFeature: snapshot.dirs.has(join(dir, 'features')) }]
+    })
+
+export const getFeatureInfo = (snapshot, feature) => {
+  const featuresFolder = join(feature.dir, 'features')
+  const children = getFeaturesFolderChildren(snapshot, featuresFolder)
+  const name = toPascalCase(feature.name)
+  const pageName = `${name}Page`
+  const page = children.find(child => !child.isFeature && child.name === pageName)
+  const pageDir = page?.dir ?? join(featuresFolder, pageName)
+  return {
+    isLeaf: !children.some(child => child.isFeature),
+    pageName,
+    pageSpecifier: `@/${relative(snapshot.srcDir, join(pageDir, pageName)).split(sep).join('/')}`,
+    indexFile: SOURCE_EXTENSIONS.map(extension => join(feature.dir, `index${extension}`)).find(file => snapshot.files.has(file)) ?? null,
+  }
+}
+
+export const isPageUnit = level => level.kind === 'unit' && level.name === `${toPascalCase(level.parent.name)}Page`
 
 export const getFileLevel = (snapshot, file) => {
   const cached = snapshot.fileLevels.get(file)
@@ -124,6 +158,11 @@ export const getFileLevel = (snapshot, file) => {
     let index = 0
     let isLoose = true
     while (index < segments.length - 1) {
+      if (isGroupName(segments[index])) {
+        featuresFolder = join(featuresFolder, segments[index])
+        index++
+        continue
+      }
       const dir = join(featuresFolder, segments[index])
       const isFeature = level === snapshot.root || snapshot.dirs.has(join(dir, 'features'))
       level = internLevel(snapshot, isFeature ? 'domain' : 'unit', segments[index], dir, level)

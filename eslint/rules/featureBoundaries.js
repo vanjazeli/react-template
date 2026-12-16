@@ -10,7 +10,7 @@ import {
   getUsers,
   suggestDestination,
 } from '../lib/placement.js'
-import { closestCommonAncestor, getFileLevel, isAncestorOrSelf, isInside } from '../lib/project.js'
+import { closestCommonAncestor, getFileLevel, isAncestorOrSelf, isInside, isPageUnit } from '../lib/project.js'
 
 export const featureBoundaries = {
   meta: {
@@ -23,7 +23,10 @@ export const featureBoundaries = {
     messages: {
       notAncestor:
         '"{{consumer}}" can\'t import {{module}} from "{{owner}}", which is not one of its ancestors. Closest common ancestor of its users ({{users}}) is "{{ancestor}}" → move it to {{destination}}',
-      featureIndex: '"{{consumer}}" can\'t import feature "{{feature}}" through its index.ts. {{allowed}}',
+      featureIndex:
+        '"{{consumer}}" can\'t import feature "{{feature}}" through its index.ts. A feature\'s index.ts is only for routes and setup.',
+      pageImport:
+        '"{{consumer}}" can\'t import {{page}}: it is the entry point of "{{feature}}", and only that feature\'s index.ts may import it. Shared parts of a page belong in their own component.',
     },
   },
   create(context) {
@@ -32,7 +35,7 @@ export const featureBoundaries = {
         const { snapshot, file, analysis } = getAnalysis(context)
         if (!isInside(snapshot.featuresDir, file)) return
         const fileLevel = getFileLevel(snapshot, file)
-        if (fileLevel.level.kind === 'root') return
+        if (fileLevel.level.kind === 'root' || fileLevel.isFeatureIndex) return
 
         for (const entry of analysis.edges.get(file) ?? []) {
           if (!entry.target) continue
@@ -41,14 +44,16 @@ export const featureBoundaries = {
           const loc = getLocation(context, entry.start, entry.end)
 
           if (targetLevel.isFeatureIndex) {
-            const feature = targetLevel.level
-            if (isAncestorOrSelf(feature, fileLevel.level)) continue
-            if (fileLevel.isFeatureIndex && fileLevel.level === feature.parent) continue
-            const allowed =
-              feature.parent.kind === 'root'
-                ? 'Only routes and setup may import a top-level feature.'
-                : `Only routes, setup and the index.ts of its parent feature "${feature.parent.label}" may import it.`
-            context.report({ loc, messageId: 'featureIndex', data: { consumer: fileLevel.level.label, feature: feature.label, allowed } })
+            context.report({ loc, messageId: 'featureIndex', data: { consumer: fileLevel.level.label, feature: targetLevel.level.label } })
+            continue
+          }
+
+          if (targetLevel.isUnitEntry && isPageUnit(targetLevel.level)) {
+            context.report({
+              loc,
+              messageId: 'pageImport',
+              data: { consumer: fileLevel.level.label, page: targetLevel.level.name, feature: targetLevel.placement.label },
+            })
             continue
           }
 
