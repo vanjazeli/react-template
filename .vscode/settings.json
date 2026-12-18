@@ -27,5 +27,6 @@
   "explorer.decorations.colors": true,
   "explorer.decorations.badges": true,
   "js/ts.preferences.importModuleSpecifier": "non-relative",
-  "css.lint.unknownAtRules": "ignore"
+  "css.lint.unknownAtRules": "ignore",
+  "workbench.browser.openLocalhostLinks": false
 }
