@@ -26,7 +26,6 @@
   "git.decorations.enabled": true,
   "explorer.decorations.colors": true,
   "explorer.decorations.badges": true,
-  "typescript.preferences.importModuleSpecifier": "non-relative",
-  "javascript.preferences.importModuleSpecifier": "non-relative",
+  "js/ts.preferences.importModuleSpecifier": "non-relative",
   "css.lint.unknownAtRules": "ignore"
 }
