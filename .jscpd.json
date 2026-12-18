@@ -1,9 +1,0 @@
-{
-  "path": ["src"],
-  "format": ["typescript", "tsx"],
-  "ignore": ["**/*.d.ts", "src/setup/routeTree.gen.ts", "src/common/components/ui/**"],
-  "reporters": ["console"],
-  "exitCode": 1,
-  "noTips": true,
-  "noColors": true
-}
