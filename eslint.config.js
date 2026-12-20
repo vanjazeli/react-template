@@ -72,6 +72,8 @@ export default defineConfig([
       'custom-rules/feature-placement': 'error',
       'custom-rules/feature-structure': 'error',
       'custom-rules/features-barrel-file-enforcement': 'error',
+      'custom-rules/file-content': 'error',
+      'custom-rules/file-structure': 'error',
       'no-console': 'error',
       'no-alert': 'error',
       'no-implicit-coercion': [

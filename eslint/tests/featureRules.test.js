@@ -31,7 +31,15 @@ const BASE_TREE = {
 const component = (name, imports = []) =>
   `${imports.map(([names, from]) => `import { ${names} } from '${from}'\n`).join('')}\nexport const ${name} = () => null\n`
 
-const createProject = files => {
+const FEATURE_RULES = {
+  'custom-rules/feature-barrels': 'error',
+  'custom-rules/feature-boundaries': 'error',
+  'custom-rules/feature-placement': 'error',
+  'custom-rules/feature-structure': 'error',
+  'custom-rules/features-barrel-file-enforcement': 'error',
+}
+
+const createProject = (files, rules = FEATURE_RULES) => {
   const root = mkdtempSync(join(tmpdir(), 'feature-rules-'))
   const tree = { ...BASE_TREE, ...files }
   for (const [path, content] of Object.entries(tree)) {
@@ -46,13 +54,7 @@ const createProject = files => {
       languageOptions: { parser: tsParser },
       plugins: { 'custom-rules': customRules },
       settings: { features: { srcDir: join(root, 'src') } },
-      rules: {
-        'custom-rules/feature-barrels': 'error',
-        'custom-rules/feature-boundaries': 'error',
-        'custom-rules/feature-placement': 'error',
-        'custom-rules/feature-structure': 'error',
-        'custom-rules/features-barrel-file-enforcement': 'error',
-      },
+      rules,
     },
   ]
   return (path, code = tree[path]) =>
@@ -128,11 +130,11 @@ describe('feature-placement: code defined higher than where it is used', () => {
 
   it('a component never moves into another component, only into the feature holding it', () => {
     const lint = createProject({
-      'src/features/protected/components/Badge/Badge.tsx': 'export const Badge = () => null\n',
-      [HOME_PAGE]: component('HomePage', [['Badge', '@/features/protected/components/Badge/Badge']]),
+      'src/features/protected/components/atoms/Badge/Badge.tsx': 'export const Badge = () => null\n',
+      [HOME_PAGE]: component('HomePage', [['Badge', '@/features/protected/components/atoms/Badge/Badge']]),
     })
-    assert.deepEqual(lint('src/features/protected/components/Badge/Badge.tsx'), [
-      'custom-rules/feature-placement: Badge.tsx lives in "protected" but is only used under "protected/home" (by HomePage.tsx) → move it to src/features/protected/features/home/components/Badge/',
+    assert.deepEqual(lint('src/features/protected/components/atoms/Badge/Badge.tsx'), [
+      'custom-rules/feature-placement: Badge.tsx lives in "protected" but is only used under "protected/home" (by HomePage.tsx) → move it to src/features/protected/features/home/components/atoms/Badge/',
     ])
   })
 
@@ -235,7 +237,7 @@ describe('feature-boundaries: code used outside its own subtree', () => {
       [PROFILE_PAGE]: component('ProfilePage', [['HomeHeader', '@/features/protected/features/home/features/HomeHeader/HomeHeader']]),
     })
     assert.deepEqual(lint(PROFILE_PAGE), [
-      'custom-rules/feature-boundaries: "protected/profile/ProfilePage" can\'t import HomeHeader.tsx from "protected/home", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ProfilePage.tsx) is "protected" → move it to src/features/protected/components/HomeHeader/',
+      'custom-rules/feature-boundaries: "protected/profile/ProfilePage" can\'t import HomeHeader.tsx from "protected/home", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ProfilePage.tsx) is "protected" → move it to src/features/protected/components/<atoms|molecules|organisms|templates>/HomeHeader/',
     ])
   })
 
@@ -557,4 +559,240 @@ describe('feature-structure: pages, barrels and groups', () => {
   for (const [name, files, path, message] of cases) {
     it(name, () => assert.deepEqual(createProject(files)(path), [message]))
   }
+})
+
+describe('file-structure: folder and file names', () => {
+  const lintFiles = files => createProject(files, { 'custom-rules/file-structure': 'error' })
+  const view = name => `export const ${name} = () => <div />\n`
+  const PAGE_DIR = `${HOME}/HomePage`
+
+  it('the expected layout passes', () => {
+    const files = {
+      [HOME_PAGE]: view('HomePage'),
+      [`${PAGE_DIR}/HomePage.hooks.ts`]: 'export const useHomePage = () => null\n',
+      [`${PAGE_DIR}/api/getHome.ts`]: 'export const getHome = () => null\n',
+      'src/features/protected/components/atoms/(badges)/Badge/Badge.tsx': view('Badge'),
+      'src/features/protected/components/atoms/Badge/Badge.types.ts': 'export type BadgePropsT = {}\n',
+      'src/features/protected/utils/formatTime.utils.ts': 'export const formatTime = () => null\n',
+      'src/features/protected/hooks/useTimer.hooks.ts': 'export const useTimer = () => null\n',
+      'src/features/protected/types/(user)/User.types.ts': 'export type UserT = {}\n',
+      'src/common/providers/MswProvider/MswProvider.ts': 'export const MswProvider = () => null\n',
+      'src/common/consts/endpoints.consts.ts': 'export const ENDPOINTS = {}\n',
+      'src/common/utils/(time)/relativeTime/relativeTime.utils.ts': "import { UNITS } from './relativeTime.consts'\n",
+      'src/common/utils/(time)/relativeTime/relativeTime.consts.ts': 'export const UNITS = []\n',
+    }
+    const lint = lintFiles(files)
+    for (const path of Object.keys(files)) assert.deepEqual(lint(path), [], path)
+  })
+
+  it('.tsx without JSX and JSX outside a component main file', () => {
+    const lint = lintFiles({
+      [HOME_PAGE]: 'export const HomePage = () => null\n',
+      [`${PAGE_DIR}/HomePage.utils.tsx`]: 'export const render = () => <div />\n',
+      [`${PAGE_DIR}/api/getHome.tsx`]: 'export const render = () => <div />\n',
+    })
+    assert.deepEqual(lint(HOME_PAGE), ['custom-rules/file-structure: HomePage.tsx has no JSX → rename it to .ts.'])
+    assert.deepEqual(lint(`${PAGE_DIR}/HomePage.utils.tsx`), [
+      'custom-rules/file-structure: A component folder only holds HomePage.tsx, HomePage.hooks.ts, HomePage.utils.ts, HomePage.consts.ts, HomePage.types.ts, api/. Every file is named after the folder "HomePage".',
+    ])
+    assert.deepEqual(lint(`${PAGE_DIR}/api/getHome.tsx`), [
+      'custom-rules/file-structure: JSX is only allowed in a component main file (X/X.tsx). Move it into a component or rename this file to .ts.',
+    ])
+  })
+
+  it('wrong entries in common, features and components/', () => {
+    const lint = lintFiles({
+      'src/common/helpers/a.utils.ts': '',
+      'src/common/a.utils.ts': '',
+      'src/features/protected/lib/a.utils.ts': '',
+      'src/features/protected/components/Badge/Badge.tsx': view('Badge'),
+      'src/common/components/atoms/badge/badge.tsx': view('badge'),
+      'src/common/components/atoms/Badge/Badge.styles.ts': '',
+    })
+    assert.deepEqual(lint('src/common/helpers/a.utils.ts'), [
+      'custom-rules/file-structure: "helpers" is not allowed in src/common. Only components/, providers/, consts/, hooks/, types/ and utils/ are.',
+    ])
+    assert.deepEqual(lint('src/common/a.utils.ts'), [
+      "custom-rules/file-structure: Files can't sit directly in src/common. Put it in components/, providers/, consts/, hooks/, types/ or utils/.",
+    ])
+    assert.deepEqual(lint('src/features/protected/lib/a.utils.ts'), [
+      'custom-rules/file-structure: "lib/" is not allowed in a feature folder. Only api/, components/, consts/, features/, hooks/, types/, utils/ and index.ts are.',
+    ])
+    assert.deepEqual(lint('src/features/protected/components/Badge/Badge.tsx'), [
+      'custom-rules/file-structure: "Badge/" is not allowed in components/. Only atoms/, molecules/, organisms/ and templates/ are.',
+    ])
+    assert.deepEqual(lint('src/common/components/atoms/badge/badge.tsx'), [
+      'custom-rules/file-structure: Component folder "badge" must be PascalCase.',
+    ])
+    assert.deepEqual(lint('src/common/components/atoms/Badge/Badge.styles.ts'), [
+      'custom-rules/file-structure: A component folder only holds Badge.tsx, Badge.hooks.ts, Badge.utils.ts, Badge.consts.ts, Badge.types.ts, api/. Every file is named after the folder "Badge".',
+    ])
+  })
+
+  it('role folder file names', () => {
+    const lint = lintFiles({
+      'src/common/utils/formatTime.ts': '',
+      'src/common/utils/FormatTime.utils.ts': '',
+      'src/common/hooks/timer.hooks.ts': '',
+      'src/common/types/user.types.ts': '',
+      'src/common/consts/endpoints.utils.ts': '',
+      'src/common/utils/(Time)/format.utils.ts': '',
+    })
+    const message = (role, example) => [`custom-rules/file-structure: Files in ${role}/ must be named ${example}.${role}.ts.`]
+    assert.deepEqual(lint('src/common/utils/formatTime.ts'), message('utils', 'camelCase'))
+    assert.deepEqual(lint('src/common/utils/FormatTime.utils.ts'), message('utils', 'camelCase'))
+    assert.deepEqual(lint('src/common/hooks/timer.hooks.ts'), message('hooks', 'useCamelCase'))
+    assert.deepEqual(lint('src/common/types/user.types.ts'), message('types', 'PascalCase'))
+    assert.deepEqual(lint('src/common/consts/endpoints.utils.ts'), message('consts', 'camelCase'))
+    assert.deepEqual(lint('src/common/utils/(Time)/format.utils.ts'), [
+      'custom-rules/file-structure: Group folder "(Time)" must be kebab-case inside parentheses, e.g. "(side-panels)".',
+    ])
+  })
+
+  it('module folders: named after their main file, private files stay inside', () => {
+    const MODULE = 'src/common/utils/relativeTime'
+    const lint = lintFiles({
+      [`${MODULE}/relativeTime.utils.ts`]: "import { UNITS } from './relativeTime.consts'\n",
+      [`${MODULE}/relativeTime.consts.ts`]: 'export const UNITS = []\n',
+      [`${MODULE}/other.utils.ts`]: '',
+      [`${MODULE}/deeper/a.utils.ts`]: '',
+      'src/common/utils/props/Props.types.ts': '',
+      'src/common/types/orphan/Orphan.consts.ts': '',
+      [HOME_PAGE]: `import { UNITS } from '@/${MODULE.slice(4)}/relativeTime.consts'\n\n${view('HomePage')}`,
+    })
+    assert.deepEqual(lint(`${MODULE}/relativeTime.utils.ts`), [])
+    assert.deepEqual(lint(`${MODULE}/other.utils.ts`), [
+      'custom-rules/file-structure: Module folder "relativeTime" only holds relativeTime.utils.ts and its private relativeTime.consts.ts, relativeTime.hooks.ts, relativeTime.types.ts or relativeTime.utils.ts.',
+    ])
+    assert.deepEqual(lint(`${MODULE}/deeper/a.utils.ts`), [
+      'custom-rules/file-structure: Module folder "relativeTime" in utils/ can only hold files, not folders.',
+    ])
+    assert.deepEqual(lint('src/common/utils/props/Props.types.ts'), [
+      'custom-rules/file-structure: Module folder "props" only holds props.utils.ts and its private props.consts.ts, props.hooks.ts, props.types.ts or props.utils.ts.',
+    ])
+    assert.deepEqual(lint('src/common/types/orphan/Orphan.consts.ts'), [
+      'custom-rules/file-structure: Folder "orphan" in types/ is a module folder and must be named PascalCase, after its main file. If it only groups files, name it "(orphan)".',
+    ])
+    assert.deepEqual(lint(HOME_PAGE), [
+      'custom-rules/file-structure: relativeTime.consts.ts is private to src/common/utils/relativeTime: only files in that folder can import it.',
+    ])
+  })
+
+  it("a common component's private files stay inside its folder", () => {
+    const lint = lintFiles({
+      'src/common/providers/QueryProvider/QueryProvider.consts.ts': 'export const CLIENT = {}\n',
+      [HOME_PAGE]: `import { CLIENT } from '@/common/providers/QueryProvider/QueryProvider.consts'\n\n${view('HomePage')}`,
+    })
+    assert.deepEqual(lint(HOME_PAGE), [
+      'custom-rules/file-structure: QueryProvider.consts.ts is private to src/common/providers/QueryProvider: only files in that folder can import it.',
+    ])
+  })
+})
+
+describe('file-content: each file only holds what its name says', () => {
+  const lintFiles = files => createProject(files, { 'custom-rules/file-content': 'error' })
+  const BADGE = 'src/common/components/atoms/Badge/Badge'
+
+  it('a component file holds imports and one component', () => {
+    const lint = lintFiles({
+      [`${BADGE}.tsx`]: [
+        "import type { BadgePropsT } from '@/common/components/atoms/Badge/Badge.types'",
+        'type SizeT = "sm"',
+        'const sizes = {}',
+        'const format = () => null',
+        'const useSize = () => null',
+        'const Icon = () => <i />',
+        'export const Badge = ({ size }: BadgePropsT) => <b />',
+        'export const Inline = ({ size }: { size: string }) => <b />',
+      ].join('\n'),
+    })
+    const move = (what, destination) =>
+      `custom-rules/file-content: Badge.tsx only holds imports and \`export const Badge = (…) => …\`. Move ${what} to ${destination}.`
+    assert.deepEqual(lint(`${BADGE}.tsx`), [
+      move('type "SizeT"', 'Badge.types.ts'),
+      move('const "sizes"', 'Badge.consts.ts'),
+      move('function "format"', 'Badge.utils.ts'),
+      move('hook "useSize"', 'Badge.hooks.ts'),
+      move('component "Icon"', 'its own component folder'),
+      move('component "Inline"', 'its own component folder'),
+    ])
+  })
+
+  it('props types are never inline and the component is named after its folder', () => {
+    const lint = lintFiles({
+      [`${BADGE}.tsx`]: 'export const Badge = ({ size }: { size: string }) => <b />\n',
+      'src/common/components/atoms/Chip/Chip.tsx': 'export const Tag = () => <b />\n',
+    })
+    assert.deepEqual(lint(`${BADGE}.tsx`), [
+      'custom-rules/file-content: The props type of Badge is written inline → declare it as BadgePropsT in Badge.types.ts.',
+    ])
+    assert.deepEqual(lint('src/common/components/atoms/Chip/Chip.tsx'), [
+      'custom-rules/file-content: Chip.tsx must export its component: `export const Chip = (…) => …`.',
+      'custom-rules/file-content: Chip.tsx only holds imports and `export const Chip = (…) => …`. Move component "Tag" to its own component folder.',
+    ])
+  })
+
+  it('a hook must call a hook', () => {
+    const lint = lintFiles({
+      'src/common/hooks/useTimer.hooks.ts': "import { useState } from 'react'\n\nexport const useTimer = () => useState(0)\n",
+      'src/common/hooks/useSum.hooks.ts': 'export const useSum = (a: number, b: number) => a + b\n',
+      'src/common/hooks/useRoute.hooks.ts': "import { Route } from 'x'\n\nexport const useRoute = () => Route.useParams()\n",
+      'src/common/hooks/useLoad.hooks.ts': "import { use } from 'react'\n\nexport const useLoad = (p: Promise<number>) => use(p)\n",
+    })
+    assert.deepEqual(lint('src/common/hooks/useTimer.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useRoute.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useLoad.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useSum.hooks.ts'), [
+      'custom-rules/file-content: useSum calls no hook, so it is not a hook → rename it without "use" and move it to a .utils.ts file.',
+    ])
+  })
+
+  it('utils, consts and types only hold their own kind', () => {
+    const lint = lintFiles({
+      'src/common/utils/formatTime.utils.ts': [
+        'type UnitT = string',
+        'const UNITS = []',
+        'const pad = () => null',
+        'export const formatTime = () => pad()',
+        'export const useFormat = () => null',
+      ].join('\n'),
+      'src/common/consts/units.consts.ts': 'const hidden = 1\nexport const units = []\nexport const UNITS = []\n',
+      'src/common/types/Status.types.ts': 'export enum StatusE { Active }\n',
+      'src/common/types/User.types.ts': 'type IdT = string\nexport type UserT = { id: IdT }\n',
+    })
+    assert.deepEqual(lint('src/common/utils/formatTime.utils.ts'), [
+      'custom-rules/file-content: type "UnitT" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .types.ts file.',
+      'custom-rules/file-content: const "UNITS" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .consts.ts file.',
+      'custom-rules/file-content: hook "useFormat" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .hooks.ts file.',
+    ])
+    assert.deepEqual(lint('src/common/consts/units.consts.ts'), [
+      'custom-rules/file-content: const "hidden" must be exported: a .consts.ts file only holds exported UPPER_CASE constants.',
+      'custom-rules/file-content: "units" must be UPPER_CASE in a .consts.ts file.',
+      'custom-rules/file-content: units.consts.ts holds a single export, UNITS. Move units to their own files.',
+    ])
+    assert.deepEqual(lint('src/common/types/Status.types.ts'), [])
+    assert.deepEqual(lint('src/common/types/User.types.ts'), [
+      'custom-rules/file-content: type "IdT" must be exported: a .types.ts file only holds exported types (…T) and enums (…E).',
+    ])
+  })
+
+  it('role folder files hold one export named after the file, component private files may hold several', () => {
+    const lint = lintFiles({
+      'src/common/utils/formatTime.utils.ts': 'export const formatDate = () => null\n',
+      'src/common/utils/parse.utils.ts': 'export const parse = () => null\nexport const parseAll = () => null\n',
+      [`${BADGE}.utils.ts`]: 'export const a = () => null\nexport const b = () => null\n',
+      'src/common/utils/side.utils.ts': "console.log('x')\nexport { a } from 'x'\n",
+    })
+    assert.deepEqual(lint('src/common/utils/formatTime.utils.ts'), [
+      'custom-rules/file-content: formatTime.utils.ts must export formatTime, named after the file, not "formatDate".',
+    ])
+    assert.deepEqual(lint('src/common/utils/parse.utils.ts'), [
+      'custom-rules/file-content: parse.utils.ts holds a single export, parse. Move parseAll to their own files.',
+    ])
+    assert.deepEqual(lint(`${BADGE}.utils.ts`), [])
+    assert.deepEqual(lint('src/common/utils/side.utils.ts'), [
+      'custom-rules/file-content: Only imports and declarations are allowed at the top level of side.utils.ts.',
+      "custom-rules/file-content: Export where you declare: `export { … }` and re-exports are only allowed in a feature's index.ts.",
+    ])
+  })
 })

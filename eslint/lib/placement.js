@@ -132,7 +132,7 @@ export const suggestDestination = (snapshot, file, target, { names = [], isSplit
   const fileName = basename(file)
   const withAtomicFolder = componentsPath => {
     const [first, second, ...rest] = componentsPath.split(sep)
-    if (target.kind !== 'root' || first !== 'components' || ATOMIC_FOLDERS.includes(second)) return componentsPath
+    if (target.kind === 'unit' || first !== 'components' || ATOMIC_FOLDERS.includes(second)) return componentsPath
     return join(first, `<${ATOMIC_FOLDERS.join('|')}>`, second, ...rest)
   }
 

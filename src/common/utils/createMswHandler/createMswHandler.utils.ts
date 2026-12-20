@@ -1,15 +1,7 @@
 import { http, delay as mswDelay, type DefaultBodyType, type HttpResponseResolver, type PathParams } from 'msw'
 
-import { BACKEND_URL } from '@/common/consts/endpoints.consts'
-
-type HttpMethodT = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head'
-
-type CreateMswHandlerOptionsT<DtoT extends DefaultBodyType, PayloadT extends DefaultBodyType, ParamsT extends PathParams> = {
-  url: string
-  method: HttpMethodT
-  handler: HttpResponseResolver<ParamsT, PayloadT, DtoT>
-  delay?: number
-}
+import { BACKEND_URL } from '@/common/consts/backendUrl.consts'
+import type { CreateMswHandlerOptionsT } from '@/common/utils/createMswHandler/createMswHandler.types'
 
 export const createMswHandler = <
   DtoT extends DefaultBodyType = DefaultBodyType,
