@@ -5,7 +5,11 @@ import { getFileLevel, isGroupName, isInside } from './project.js'
 export const ROLE_FOLDERS = ['consts', 'hooks', 'types', 'utils']
 const ATOMIC_FOLDERS = ['atoms', 'molecules', 'organisms', 'templates']
 const FEATURE_ENTRIES = ['api', 'components', 'consts', 'features', 'hooks', 'types', 'utils']
-const COMMON_ENTRIES = ['components', 'consts', 'hooks', 'providers', 'types', 'utils']
+const COMMON_ENTRIES = ['api', 'components', 'consts', 'hooks', 'providers', 'types', 'utils']
+const OPERATION_FILES = ['api', 'consts', 'handler', 'types', 'utils']
+const PUBLIC_OPERATION_FILES = ['api', 'types']
+export const HTTP_METHODS = ['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Options']
+export const OPERATION_NAME = new RegExp(`^use(${HTTP_METHODS.join('|')})[A-Z][A-Za-z0-9]*$`)
 
 const GROUP = /^\([a-z0-9]+(?:-[a-z0-9]+)*\)$/
 const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/
@@ -26,6 +30,8 @@ const roleFileExample = role => `${NAME_PATTERNS[role].example}.${role}.ts`
 const createResult = () => ({
   problems: [],
   isComponentMain: false,
+  isOperationFile: false,
+  operation: null,
   componentName: null,
   role: null,
   exportBase: null,
@@ -44,11 +50,58 @@ const checkGroups = (result, rest, dir) => {
   return { rest: rest.slice(index), dir: current }
 }
 
-const checkComponentFolder = (result, rest, dir, { isUnit }) => {
+const checkApiFolder = (result, rest, dir, snapshot) => {
+  const grouped = checkGroups(result, rest, dir)
+  const methods = HTTP_METHODS.join('|')
+
+  if (grouped.rest.length === 1) {
+    const parts = splitName(grouped.rest[0])
+    if (!parts || parts.role !== 'api' || parts.extension !== 'ts' || !OPERATION_NAME.test(parts.base)) {
+      result.problems.push({ messageId: 'apiFileName', data: { methods } })
+    } else {
+      result.role = 'api'
+      result.exportBase = parts.base
+      result.operation = parts.base
+    }
+    return
+  }
+
+  const [operation, fileName] = grouped.rest
+  if (grouped.rest.length > 2) {
+    result.problems.push({ messageId: 'nestedModule', data: { name: operation, role: 'api' } })
+    return
+  }
+  if (!OPERATION_NAME.test(operation)) {
+    result.problems.push({ messageId: 'operationFolderName', data: { name: operation, methods } })
+    return
+  }
+  const operationDir = join(grouped.dir, operation)
+  const parts = splitName(fileName)
+  if (!parts || parts.base !== operation || !OPERATION_FILES.includes(parts.role) || parts.extension !== 'ts') {
+    result.problems.push({ messageId: 'invalidOperationFile', data: { name: operation } })
+    return
+  }
+  result.role = parts.role
+  result.isOperationFile = true
+  result.operation = operation
+  if (parts.role === 'api') {
+    result.exportBase = operation
+    return
+  }
+  if (!PUBLIC_OPERATION_FILES.includes(parts.role)) result.privateDir = operationDir
+  if (!snapshot.files.has(join(operationDir, `${operation}.api.ts`))) {
+    result.problems.push({ messageId: 'missingModuleMain', data: { name: operation, role: 'api' } })
+  }
+}
+
+const checkComponentFolder = (result, rest, dir, { isUnit, snapshot }) => {
   const name = rest[0]
   const folder = join(dir, name)
   if (!isUnit && !PASCAL_CASE.test(name)) result.problems.push({ messageId: 'componentFolderNotPascalCase', data: { name } })
-  if (rest[1] === 'api' && rest.length > 2) return
+  if (rest[1] === 'api' && rest.length > 2) {
+    checkApiFolder(result, rest.slice(2), join(folder, 'api'), snapshot)
+    return
+  }
   const allowed = { name, list: `${name}.tsx, ${name}.hooks.ts, ${name}.utils.ts, ${name}.consts.ts, ${name}.types.ts, api/` }
   if (rest.length !== 2) {
     result.problems.push({ messageId: 'invalidComponentFile', data: allowed })
@@ -137,11 +190,13 @@ const describeCommonFile = (snapshot, file, result) => {
   if (!COMMON_ENTRIES.includes(entry)) {
     result.problems.push({ messageId: 'invalidCommonEntry', data: { name: entry } })
   } else if (entry === 'components') {
-    checkComponentsFolder(result, inner, dir, { isUnit: false })
+    checkComponentsFolder(result, inner, dir, { isUnit: false, snapshot })
+  } else if (entry === 'api') {
+    checkApiFolder(result, inner, dir, snapshot)
   } else if (entry === 'providers') {
     const grouped = checkGroups(result, inner, dir)
     if (grouped.rest.length === 1) result.problems.push({ messageId: 'looseComponentFile', data: {} })
-    else checkComponentFolder(result, grouped.rest, grouped.dir, { isUnit: false })
+    else checkComponentFolder(result, grouped.rest, grouped.dir, { isUnit: false, snapshot })
   } else {
     checkRoleFolder(result, entry, inner, dir, snapshot)
   }
@@ -151,7 +206,7 @@ const describeFeatureFile = (snapshot, file, result) => {
   const { level, isLoose } = getFileLevel(snapshot, file)
   if (isLoose) return
   if (level.kind === 'unit') {
-    checkComponentFolder(result, [level.name, ...relative(level.dir, file).split(sep)], dirname(level.dir), { isUnit: true })
+    checkComponentFolder(result, [level.name, ...relative(level.dir, file).split(sep)], dirname(level.dir), { isUnit: true, snapshot })
     return
   }
   const rest = relative(level.dir, file).split(sep)
@@ -162,7 +217,9 @@ const describeFeatureFile = (snapshot, file, result) => {
   } else if (!FEATURE_ENTRIES.includes(entry)) {
     result.problems.push({ messageId: 'invalidFeatureEntry', data: { name: `${entry}/` } })
   } else if (entry === 'components') {
-    checkComponentsFolder(result, inner, dir, { isUnit: false })
+    checkComponentsFolder(result, inner, dir, { isUnit: false, snapshot })
+  } else if (entry === 'api') {
+    checkApiFolder(result, inner, dir, snapshot)
   } else if (ROLE_FOLDERS.includes(entry)) {
     checkRoleFolder(result, entry, inner, dir, snapshot)
   }

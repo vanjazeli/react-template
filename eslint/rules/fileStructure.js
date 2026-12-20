@@ -15,8 +15,10 @@ export const fileStructure = {
     },
     schema: [],
     messages: {
-      looseCommonFile: "Files can't sit directly in src/common. Put it in components/, providers/, consts/, hooks/, types/ or utils/.",
-      invalidCommonEntry: '"{{name}}" is not allowed in src/common. Only components/, providers/, consts/, hooks/, types/ and utils/ are.',
+      looseCommonFile:
+        "Files can't sit directly in src/common. Put it in api/, components/, providers/, consts/, hooks/, types/ or utils/.",
+      invalidCommonEntry:
+        '"{{name}}" is not allowed in src/common. Only api/, components/, providers/, consts/, hooks/, types/ and utils/ are.',
       invalidFeatureEntry:
         '"{{name}}" is not allowed in a feature folder. Only api/, components/, consts/, features/, hooks/, types/, utils/ and index.ts are.',
       invalidAtomicFolder: '"{{name}}" is not allowed in components/. Only atoms/, molecules/, organisms/ and templates/ are.',
@@ -33,6 +35,15 @@ export const fileStructure = {
       groupNotKebabCase: 'Group folder "{{name}}" must be kebab-case inside parentheses, e.g. "(side-panels)".',
       tsxWithoutJsx: '{{file}} has no JSX → rename it to .ts.',
       jsxOutsideComponent: 'JSX is only allowed in a component main file (X/X.tsx). Move it into a component or rename this file to .ts.',
+      apiFileName:
+        'Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of {{methods}}. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
+      operationFolderName:
+        'Operation folder "{{name}}" must be named use<Method><Name>, where <Method> is one of {{methods}}, e.g. useGetUser.',
+      invalidOperationFile:
+        'Operation folder "{{name}}" only holds {{name}}.api.ts and its {{name}}.consts.ts, {{name}}.types.ts, {{name}}.handler.ts or {{name}}.utils.ts.',
+      handlerImport: "{{file}} is an MSW handler and is loaded automatically. Don't import it.",
+      apiImport:
+        "{{file}} can only be used from a .hooks.ts file. Call it in this component's X.hooks.ts (or a hooks/ file) and use that hook instead.",
       privateFile: '{{file}} is private to {{folder}}: only files in that folder can import it.',
     },
   },
@@ -67,13 +78,18 @@ export const fileStructure = {
         for (const { specifier, start, end } of imports) {
           const target = resolveImport(snapshot, snapshot.files, specifier, file)
           if (!target) continue
-          const { privateDir } = describeFile(snapshot, target)
-          if (!privateDir || isInside(privateDir, file)) continue
-          context.report({
-            loc: { start: sourceCode.getLocFromIndex(start), end: sourceCode.getLocFromIndex(end) },
-            messageId: 'privateFile',
-            data: { file: basename(target), folder: display(privateDir) },
-          })
+          const targetStructure = describeFile(snapshot, target)
+          const report = (messageId, data = {}) =>
+            context.report({
+              loc: { start: sourceCode.getLocFromIndex(start), end: sourceCode.getLocFromIndex(end) },
+              messageId,
+              data: { file: basename(target), ...data },
+            })
+          if (targetStructure.role === 'handler') report('handlerImport')
+          else if (targetStructure.role === 'api' && structure.role !== 'hooks') report('apiImport')
+          else if (targetStructure.privateDir && !isInside(targetStructure.privateDir, file)) {
+            report('privateFile', { folder: display(targetStructure.privateDir) })
+          }
         }
       },
     }

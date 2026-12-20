@@ -5,7 +5,7 @@ import { extractModuleInfo } from './extractModuleInfo.js'
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx']
 const RESOLVE_SUFFIXES = ['', ...SOURCE_EXTENSIONS, ...SOURCE_EXTENSIONS.map(extension => `${sep}index${extension}`)]
-const DEFAULT_CHECKED_COMMON_FOLDERS = ['consts', 'hooks', 'types', 'utils']
+const DEFAULT_CHECKED_COMMON_FOLDERS = ['api', 'consts', 'hooks', 'types', 'utils']
 
 const SNAPSHOT_TTL_MS = 1000
 

@@ -44,7 +44,7 @@ export default defineConfig([
     settings: {
       features: {
         srcDir: join(import.meta.dirname, 'src'),
-        checkedCommonFolders: ['consts', 'hooks', 'types', 'utils'],
+        checkedCommonFolders: ['api', 'consts', 'hooks', 'types', 'utils'],
       },
       'import-x/resolver': {
         typescript: {

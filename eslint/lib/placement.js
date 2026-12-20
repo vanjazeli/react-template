@@ -140,14 +140,19 @@ export const suggestDestination = (snapshot, file, target, { names = [], isSplit
     return { path: join(targetDir, withAtomicFolder(join('components', fileLevel.level.name))), isFolder: true }
   }
 
+  if (isInApiFolder) {
+    const segments = pathInLevel.split(sep)
+    const inApi = segments.slice(segments.lastIndexOf('api') + 1)
+    if (inApi.length > 1) return { path: join(targetDir, 'api', ...inApi.slice(0, -1)), isFolder: true }
+    return { path: join(targetDir, 'api', fileName), isFolder: false }
+  }
+
   if (target.kind === 'unit') {
-    if (isInApiFolder) return { path: join(targetDir, 'api', fileName), isFolder: false }
     if (role) return { path: join(targetDir, `${target.name}.${role}${extension}`), isFolder: false }
     return { path: join(targetDir, fileName), isFolder: false }
   }
 
   if (fileLevel.level.kind === 'unit') {
-    if (isInApiFolder) return { path: join(targetDir, 'api', fileName), isFolder: false }
     if (role) {
       const name = names.length === 1 ? fileNameFromExport(names[0], role) : stem.split('.')[0]
       return { path: join(targetDir, role, `${name}.${role}${extension}`), isFolder: false }

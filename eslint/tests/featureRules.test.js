@@ -570,7 +570,7 @@ describe('file-structure: folder and file names', () => {
     const files = {
       [HOME_PAGE]: view('HomePage'),
       [`${PAGE_DIR}/HomePage.hooks.ts`]: 'export const useHomePage = () => null\n',
-      [`${PAGE_DIR}/api/getHome.ts`]: 'export const getHome = () => null\n',
+      [`${PAGE_DIR}/api/useGetHome/useGetHome.api.ts`]: 'export const useGetHome = () => null\n',
       'src/features/protected/components/atoms/(badges)/Badge/Badge.tsx': view('Badge'),
       'src/features/protected/components/atoms/Badge/Badge.types.ts': 'export type BadgePropsT = {}\n',
       'src/features/protected/utils/formatTime.utils.ts': 'export const formatTime = () => null\n',
@@ -589,14 +589,14 @@ describe('file-structure: folder and file names', () => {
     const lint = lintFiles({
       [HOME_PAGE]: 'export const HomePage = () => null\n',
       [`${PAGE_DIR}/HomePage.utils.tsx`]: 'export const render = () => <div />\n',
-      [`${PAGE_DIR}/api/getHome.tsx`]: 'export const render = () => <div />\n',
+      [`${PAGE_DIR}/api/useGetHome.api.tsx`]: 'export const render = () => <div />\n',
     })
     assert.deepEqual(lint(HOME_PAGE), ['custom-rules/file-structure: HomePage.tsx has no JSX → rename it to .ts.'])
     assert.deepEqual(lint(`${PAGE_DIR}/HomePage.utils.tsx`), [
       'custom-rules/file-structure: A component folder only holds HomePage.tsx, HomePage.hooks.ts, HomePage.utils.ts, HomePage.consts.ts, HomePage.types.ts, api/. Every file is named after the folder "HomePage".',
     ])
-    assert.deepEqual(lint(`${PAGE_DIR}/api/getHome.tsx`), [
-      'custom-rules/file-structure: JSX is only allowed in a component main file (X/X.tsx). Move it into a component or rename this file to .ts.',
+    assert.deepEqual(lint(`${PAGE_DIR}/api/useGetHome.api.tsx`), [
+      'custom-rules/file-structure: Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
     ])
   })
 
@@ -610,10 +610,10 @@ describe('file-structure: folder and file names', () => {
       'src/common/components/atoms/Badge/Badge.styles.ts': '',
     })
     assert.deepEqual(lint('src/common/helpers/a.utils.ts'), [
-      'custom-rules/file-structure: "helpers" is not allowed in src/common. Only components/, providers/, consts/, hooks/, types/ and utils/ are.',
+      'custom-rules/file-structure: "helpers" is not allowed in src/common. Only api/, components/, providers/, consts/, hooks/, types/ and utils/ are.',
     ])
     assert.deepEqual(lint('src/common/a.utils.ts'), [
-      "custom-rules/file-structure: Files can't sit directly in src/common. Put it in components/, providers/, consts/, hooks/, types/ or utils/.",
+      "custom-rules/file-structure: Files can't sit directly in src/common. Put it in api/, components/, providers/, consts/, hooks/, types/ or utils/.",
     ])
     assert.deepEqual(lint('src/features/protected/lib/a.utils.ts'), [
       'custom-rules/file-structure: "lib/" is not allowed in a feature folder. Only api/, components/, consts/, features/, hooks/, types/, utils/ and index.ts are.',
@@ -794,5 +794,193 @@ describe('file-content: each file only holds what its name says', () => {
       'custom-rules/file-content: Only imports and declarations are allowed at the top level of side.utils.ts.',
       "custom-rules/file-content: Export where you declare: `export { … }` and re-exports are only allowed in a feature's index.ts.",
     ])
+  })
+})
+
+describe('api: one operation per file or folder, used only from hooks', () => {
+  const API_RULES = { 'custom-rules/file-structure': 'error', 'custom-rules/file-content': 'error' }
+  const HEADER = `${HOME}/HomeHeader`
+  const OPERATION = `${HEADER}/api/useGetHomeHeader/useGetHomeHeader`
+  const OPERATION_IMPORT = `@/${OPERATION.slice(4)}`
+  const query = (name, url, hook = 'useQuery') =>
+    `import { ${hook} } from '@tanstack/react-query'\n\nimport { ${url} } from '${OPERATION_IMPORT}.consts'\n\nexport const ${name} = () => ${hook}({ queryKey: [${url}], queryFn: () => null })\n`
+  const VALID = {
+    [`${HEADER}/HomeHeader.tsx`]:
+      "import { useHomeHeader } from '@/features/protected/features/home/features/HomeHeader/HomeHeader.hooks'\n\nexport const HomeHeader = () => <b>{useHomeHeader()}</b>\n",
+    [`${HEADER}/HomeHeader.hooks.ts`]: `import { useGetHomeHeader } from '${OPERATION_IMPORT}.api'\n\nexport const useHomeHeader = () => useGetHomeHeader()\n`,
+    [`${OPERATION}.api.ts`]: query('useGetHomeHeader', 'GET_HOME_HEADER_URL'),
+    [`${OPERATION}.consts.ts`]: "export const GET_HOME_HEADER_URL = 'api/home/header'\n",
+    [`${OPERATION}.types.ts`]: 'export type GetHomeHeaderDtoT = { title: string }\nexport type UseGetHomeHeaderPropsT = { id: string }\n',
+    [`${OPERATION}.handler.ts`]: [
+      `import { GET_HOME_HEADER_URL } from '${OPERATION_IMPORT}.consts'`,
+      'const TITLES = ["a"]',
+      'const mockTitle = () => TITLES[0]',
+      'export const handler = [createMswHandler({ url: GET_HOME_HEADER_URL, handler: mockTitle })]',
+    ].join('\n'),
+    'src/features/protected/features/home/api/useGetHomeProducts.api.ts':
+      "import { useQuery } from '@tanstack/react-query'\n\nexport const useGetHomeProducts = () => useQuery({ queryKey: [HOME_PRODUCTS_URL] })\n",
+    'src/common/api/useDeleteSession.api.ts':
+      "import { useMutation } from '@tanstack/react-query'\n\nexport const useDeleteSession = () => useMutation({ mutationFn: () => null })\n",
+  }
+
+  it('operations sit in api/ at any level, as one file or an operation folder', () => {
+    const lint = createProject(VALID, API_RULES)
+    for (const path of Object.keys(VALID)) assert.deepEqual(lint(path), [], path)
+  })
+
+  it('operation names start with use + an HTTP method, operation folders hold only operation files', () => {
+    const lint = createProject(
+      {
+        'src/common/api/getUser.api.ts': '',
+        'src/common/api/useFetchUser/useFetchUser.api.ts': '',
+        'src/common/api/usePatchUser/usePatchUser.hooks.ts': '',
+        'src/common/api/usePatchUser/usePatchUser.types.ts': '',
+      },
+      { 'custom-rules/file-structure': 'error' }
+    )
+    assert.deepEqual(lint('src/common/api/getUser.api.ts'), [
+      'custom-rules/file-structure: Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
+    ])
+    assert.deepEqual(lint('src/common/api/useFetchUser/useFetchUser.api.ts'), [
+      'custom-rules/file-structure: Operation folder "useFetchUser" must be named use<Method><Name>, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options, e.g. useGetUser.',
+    ])
+    assert.deepEqual(lint('src/common/api/usePatchUser/usePatchUser.hooks.ts'), [
+      'custom-rules/file-structure: Operation folder "usePatchUser" only holds usePatchUser.api.ts and its usePatchUser.consts.ts, usePatchUser.types.ts, usePatchUser.handler.ts or usePatchUser.utils.ts.',
+    ])
+    assert.deepEqual(lint('src/common/api/usePatchUser/usePatchUser.types.ts'), [
+      'custom-rules/file-structure: Module folder "usePatchUser" has no main file usePatchUser.api.ts.',
+    ])
+  })
+
+  it('an operation is used only from .hooks.ts files, its consts and handler stay private', () => {
+    const lint = createProject(
+      {
+        ...VALID,
+        [`${HEADER}/HomeHeader.tsx`]: [
+          `import { useGetHomeHeader } from '${OPERATION_IMPORT}.api'`,
+          `import { GET_HOME_HEADER_URL } from '${OPERATION_IMPORT}.consts'`,
+          `import type { GetHomeHeaderDtoT } from '${OPERATION_IMPORT}.types'`,
+          `import { handler } from '${OPERATION_IMPORT}.handler'`,
+          'export const HomeHeader = () => <b />',
+        ].join('\n'),
+      },
+      { 'custom-rules/file-structure': 'error' }
+    )
+    assert.deepEqual(lint(`${HEADER}/HomeHeader.tsx`), [
+      "custom-rules/file-structure: useGetHomeHeader.api.ts can only be used from a .hooks.ts file. Call it in this component's X.hooks.ts (or a hooks/ file) and use that hook instead.",
+      'custom-rules/file-structure: useGetHomeHeader.consts.ts is private to src/features/protected/features/home/features/HomeHeader/api/useGetHomeHeader: only files in that folder can import it.',
+      "custom-rules/file-structure: useGetHomeHeader.handler.ts is an MSW handler and is loaded automatically. Don't import it.",
+    ])
+  })
+
+  it('reads call useQuery, writes call useMutation, and the queryKey starts with the URL', () => {
+    const lint = createProject(
+      {
+        ...VALID,
+        [`${OPERATION}.api.ts`]: query('useGetHomeHeader', 'GET_HOME_HEADER_URL', 'useMutation'),
+        'src/common/api/useDeleteUser.api.ts': "export const useDeleteUser = () => useQuery({ queryKey: ['user'] })\n",
+        'src/common/api/useGetUser.api.ts': "export const useGetUser = () => useQuery({ queryKey: ['user', USER_URL] })\n",
+        'src/common/api/useHeadUser.api.ts': 'export const useHeadUser = () => useInfiniteQuery({ queryKey: USER_KEYS })\n',
+        'src/common/api/usePostUser.api.ts': 'type UsePostUserPropsT = {}\nexport const usePostUser = () => useMutation({})\n',
+      },
+      API_RULES
+    )
+    assert.deepEqual(lint(`${OPERATION}.api.ts`), [
+      'custom-rules/file-content: useGetHomeHeader is a Get operation, so it must call useQuery or useInfiniteQuery or useSuspenseQuery or useSuspenseInfiniteQuery.',
+    ])
+    assert.deepEqual(lint('src/common/api/useDeleteUser.api.ts'), [
+      'custom-rules/file-content: useDeleteUser is a Delete operation, so it must call useMutation.',
+    ])
+    const queryKey = name =>
+      `custom-rules/file-content: The queryKey of ${name} must be an array that starts with the operation's URL constant (…_URL), e.g. [GET_USER_URL, id].`
+    assert.deepEqual(lint('src/common/api/useGetUser.api.ts'), [queryKey('useGetUser')])
+    assert.deepEqual(lint('src/common/api/useHeadUser.api.ts'), [queryKey('useHeadUser')])
+    assert.deepEqual(lint('src/common/api/usePostUser.api.ts'), [
+      'custom-rules/file-content: type "UsePostUserPropsT" doesn\'t belong in a .api.ts file, which only holds one exported operation hook, use<Method><Name>, named after the file → move it to a .types.ts file.',
+    ])
+  })
+
+  it('a handler only exports handler', () => {
+    const lint = createProject(
+      {
+        ...VALID,
+        [`${OPERATION}.handler.ts`]: 'export const MOCK = 1\nexport const handler = MOCK\n',
+        'src/common/api/usePostUser/usePostUser.api.ts': 'export const usePostUser = () => useMutation({})\n',
+        'src/common/api/usePostUser/usePostUser.handler.ts': 'const handler = 1\n',
+      },
+      API_RULES
+    )
+    assert.deepEqual(lint(`${OPERATION}.handler.ts`), [
+      'custom-rules/file-content: useGetHomeHeader.handler.ts only exports `handler` (one MSW handler or an array of them). Keep everything else private.',
+      'custom-rules/file-content: `handler` must be built with createMswHandler(…), or be an array of createMswHandler(…) calls.',
+    ])
+    assert.deepEqual(lint('src/common/api/usePostUser/usePostUser.handler.ts'), [
+      'custom-rules/file-content: usePostUser.handler.ts must export its mock: `export const handler = createMswHandler(…)`.',
+    ])
+  })
+
+  it('an operation in common/api used by one page moves down as a whole folder', () => {
+    const lint = createProject({
+      'src/common/api/useGetUser/useGetUser.api.ts': 'export const useGetUser = () => null\n',
+      [`${HOME}/HomePage/HomePage.hooks.ts`]:
+        "import { useGetUser } from '@/common/api/useGetUser/useGetUser.api'\n\nexport const useHomePage = () => useGetUser()\n",
+    })
+    assert.deepEqual(lint('src/common/api/useGetUser/useGetUser.api.ts'), [
+      'custom-rules/feature-placement: useGetUser.api.ts lives in "common" but is only used under "protected/home/HomePage" (by HomePage.hooks.ts) → move it to src/features/protected/features/home/features/HomePage/api/useGetUser/',
+    ])
+  })
+
+  it('operation types are named after the operation, hook props are never inline', () => {
+    const lint = createProject(
+      {
+        ...VALID,
+        [`${OPERATION}.types.ts`]: [
+          'export type GetHomeHeaderDtoT = {}',
+          'export type HeaderDtoT = {}',
+          'export type GetHomeHeaderBodyT = {}',
+          'export type HomeHeaderParamsT = {}',
+          'export type GetHomeHeaderPropsT = {}',
+          'export type HeaderItemT = {}',
+        ].join('\n'),
+        'src/common/api/usePostUser.api.ts': 'export const usePostUser = ({ id }: { id: string }) => useMutation({})\n',
+      },
+      API_RULES
+    )
+    const rename = (name, expected) =>
+      `custom-rules/file-content: "${name}" must be named ${expected}: operation types are <Operation>DtoT (response), <Operation>BodyT (request body), <Operation>ParamsT (query params) and Use<Operation>PropsT (hook props).`
+    assert.deepEqual(lint(`${OPERATION}.types.ts`), [
+      rename('HeaderDtoT', 'GetHomeHeaderDtoT'),
+      rename('HomeHeaderParamsT', 'GetHomeHeaderParamsT'),
+      rename('GetHomeHeaderPropsT', 'UseGetHomeHeaderPropsT'),
+    ])
+    assert.deepEqual(lint('src/common/api/usePostUser.api.ts'), [
+      'custom-rules/file-content: The props type of usePostUser is written inline → declare it as UsePostUserPropsT in usePostUser.types.ts.',
+    ])
+  })
+
+  it('requests take their URL from a …_URL constant', () => {
+    const lint = createProject(
+      {
+        ...VALID,
+        'src/common/api/usePutUser.api.ts': [
+          'export const usePutUser = () => {',
+          '  const { requestClient } = createRequestClient()',
+          '  return useMutation({',
+          '    mutationFn: async (id: string) => {',
+          '      await requestClient.put(PUT_USER_URL)',
+          '      await requestClient.put(`${PUT_USER_URL}/${id}`)',
+          "      await requestClient.post('api/users')",
+          '      await requestClient.delete(`api/users/${id}`)',
+          "      await params.get('id')",
+          '    },',
+          '  })',
+          '}',
+        ].join('\n'),
+      },
+      API_RULES
+    )
+    const message = method =>
+      `custom-rules/file-content: requestClient.${method}(…) in usePutUser must take its URL from a …_URL constant, e.g. GET_USER_URL or \`\${GET_USER_URL}/\${id}\`, not a hardcoded string.`
+    assert.deepEqual(lint('src/common/api/usePutUser.api.ts'), [message('post'), message('delete')])
   })
 })
