@@ -1,6 +1,7 @@
 import { basename, dirname, extname, join, relative, resolve, sep } from 'path'
 
 import { ALL_EXPORTS, extractModuleInfo } from './extractModuleInfo.js'
+import { FLAT_ROLE_FOLDERS } from './fileStructure.js'
 import { closestCommonAncestor, getFeatureSettings, getFileLevel, getSnapshot, isStrictDescendant, resolveImport } from './project.js'
 
 const ROLES = ['consts', 'hooks', 'types', 'utils']
@@ -118,7 +119,14 @@ const roleOf = (file, pathInLevel) => {
   return pathInLevel.split(sep).find(segment => ROLES.includes(segment)) ?? null
 }
 
-const fileNameFromExport = (name, role) => (role === 'types' ? name.replace(/(?<=[a-z0-9])[TE]$/, '') : name)
+const fileNameFromExport = (name, role) => {
+  if (role === 'types') return name.replace(/(?<=[a-z0-9])[TE]$/, '')
+  if (role === 'consts' && /^[A-Z0-9_]+$/.test(name)) return name.toLowerCase().replace(/_([a-z0-9])/g, (_, char) => char.toUpperCase())
+  return name
+}
+
+const moduleFile = (dir, name, role, extension) =>
+  FLAT_ROLE_FOLDERS.includes(role) ? join(dir, `${name}.${role}${extension}`) : join(dir, name, `${name}.${role}${extension}`)
 
 export const suggestDestination = (snapshot, file, target, { names = [], isSplit = false } = {}) => {
   const fileLevel = getFileLevel(snapshot, file)
@@ -144,7 +152,7 @@ export const suggestDestination = (snapshot, file, target, { names = [], isSplit
     const segments = pathInLevel.split(sep)
     const inApi = segments.slice(segments.lastIndexOf('api') + 1)
     if (inApi.length > 1) return { path: join(targetDir, 'api', ...inApi.slice(0, -1)), isFolder: true }
-    return { path: join(targetDir, 'api', fileName), isFolder: false }
+    return { path: join(targetDir, 'api', stem.split('.')[0]), isFolder: true }
   }
 
   if (target.kind === 'unit') {
@@ -155,7 +163,7 @@ export const suggestDestination = (snapshot, file, target, { names = [], isSplit
   if (fileLevel.level.kind === 'unit') {
     if (role) {
       const name = names.length === 1 ? fileNameFromExport(names[0], role) : stem.split('.')[0]
-      return { path: join(targetDir, role, `${name}.${role}${extension}`), isFolder: false }
+      return { path: moduleFile(join(targetDir, role), name, role, extension), isFolder: false }
     }
     if (isComponentFile(file)) return { path: join(targetDir, withAtomicFolder(join('components', stem))), isFolder: true }
     return { path: join(targetDir, fileName), isFolder: false }
@@ -163,8 +171,16 @@ export const suggestDestination = (snapshot, file, target, { names = [], isSplit
 
   if (pathInLevel.startsWith('..')) return { path: join(targetDir, fileName), isFolder: false }
 
+  const isModuleMain = role && !FLAT_ROLE_FOLDERS.includes(role) && stem === `${basename(dirname(file))}.${role}`
+  const roleDir = isModuleMain ? dirname(dirname(pathInLevel)) : dirname(pathInLevel)
+
   if (isSplit && role && names.length === 1) {
-    return { path: join(targetDir, dirname(pathInLevel), `${fileNameFromExport(names[0], role)}.${role}${extension}`), isFolder: false }
+    return { path: moduleFile(join(targetDir, roleDir), fileNameFromExport(names[0], role), role, extension), isFolder: false }
+  }
+
+  if (isModuleMain) return { path: join(targetDir, dirname(pathInLevel)), isFolder: true }
+  if (role && !FLAT_ROLE_FOLDERS.includes(role) && !isComponentFile(file) && basename(dirname(file)) === role) {
+    return { path: moduleFile(join(targetDir, roleDir), stem.split('.')[0], role, extension), isFolder: false }
   }
 
   if (isComponentFile(file) && basename(dirname(file)) === stem) {

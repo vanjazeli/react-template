@@ -3,7 +3,7 @@ import { ThemeProvider } from 'next-themes'
 import { MswProvider } from '@/common/providers/MswProvider/MswProvider'
 import { QueryProvider } from '@/common/providers/QueryProvider/QueryProvider'
 import { ToastProvider } from '@/common/providers/ToastProvider/ToastProvider'
-import type { ProviderPropsT } from '@/common/types/(props)/ProviderProps.types'
+import type { ProviderPropsT } from '@/common/types/ProviderProps.types'
 
 export const AppProvider = ({ children }: ProviderPropsT) => {
   return (

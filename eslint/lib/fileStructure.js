@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from 'path'
 import { getFileLevel, isGroupName, isInside } from './project.js'
 
 export const ROLE_FOLDERS = ['consts', 'hooks', 'types', 'utils']
+export const FLAT_ROLE_FOLDERS = ['consts', 'types']
 const ATOMIC_FOLDERS = ['atoms', 'molecules', 'organisms', 'templates']
 const FEATURE_ENTRIES = ['api', 'components', 'consts', 'features', 'hooks', 'types', 'utils']
 const COMMON_ENTRIES = ['api', 'components', 'consts', 'hooks', 'providers', 'types', 'utils']
@@ -25,7 +26,19 @@ const splitName = fileName => {
   return match ? { base: match[1], role: match[2] ?? null, extension: match[3] } : null
 }
 
-const roleFileExample = role => `${NAME_PATTERNS[role].example}.${role}.ts`
+const roleFileExample = (role, name = NAME_PATTERNS[role].example) =>
+  FLAT_ROLE_FOLDERS.includes(role) ? `${role}/${name}.${role}.ts` : `${role}/${name}/${name}.${role}.ts`
+
+const checkFlatRoleFolder = (result, role, rest) => {
+  const parts = rest.length === 1 ? splitName(rest[0]) : null
+  const isNamed = parts && parts.role === role && parts.extension === 'ts' && NAME_PATTERNS[role].pattern.test(parts.base)
+  if (!isNamed) {
+    result.problems.push({ messageId: 'flatRoleFileName', data: { role, example: roleFileExample(role) } })
+    return
+  }
+  result.role = role
+  result.exportBase = parts.base
+}
 
 const createResult = () => ({
   problems: [],
@@ -56,9 +69,10 @@ const checkApiFolder = (result, rest, dir, snapshot) => {
 
   if (grouped.rest.length === 1) {
     const parts = splitName(grouped.rest[0])
-    if (!parts || parts.role !== 'api' || parts.extension !== 'ts' || !OPERATION_NAME.test(parts.base)) {
-      result.problems.push({ messageId: 'apiFileName', data: { methods } })
-    } else {
+    const isOperation = parts && parts.role === 'api' && parts.extension === 'ts' && OPERATION_NAME.test(parts.base)
+    const name = isOperation ? parts.base : 'use<Method><Name>'
+    result.problems.push({ messageId: 'apiFileName', data: { methods, example: `api/${name}/${name}.api.ts` } })
+    if (isOperation) {
       result.role = 'api'
       result.exportBase = parts.base
       result.operation = parts.base
@@ -140,13 +154,17 @@ const checkComponentsFolder = (result, rest, dir, options) => {
 
 const checkRoleFolder = (result, role, rest, dir, snapshot) => {
   const grouped = checkGroups(result, rest, dir)
+  if (FLAT_ROLE_FOLDERS.includes(role)) {
+    checkFlatRoleFolder(result, role, grouped.rest)
+    return
+  }
   const { pattern, example } = NAME_PATTERNS[role]
 
   if (grouped.rest.length === 1) {
     const parts = splitName(grouped.rest[0])
-    if (!parts || parts.role !== role || parts.extension !== 'ts' || !pattern.test(parts.base)) {
-      result.problems.push({ messageId: 'roleFileName', data: { role, example: roleFileExample(role) } })
-    } else {
+    const isNamed = parts && parts.role === role && parts.extension === 'ts' && pattern.test(parts.base)
+    result.problems.push({ messageId: 'roleFileName', data: { role, example: roleFileExample(role, isNamed ? parts.base : undefined) } })
+    if (isNamed) {
       result.role = role
       result.exportBase = parts.base
     }

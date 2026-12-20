@@ -25,7 +25,8 @@ export const fileStructure = {
       looseComponentFile: 'Components live in their own folder: put this file in X/X.tsx.',
       componentFolderNotPascalCase: 'Component folder "{{name}}" must be PascalCase.',
       invalidComponentFile: 'A component folder only holds {{list}}. Every file is named after the folder "{{name}}".',
-      roleFileName: 'Files in {{role}}/ must be named {{example}}.',
+      roleFileName: 'Files in {{role}}/ live in a folder named after them: {{example}}.',
+      flatRoleFileName: 'Files in {{role}}/ sit directly in it (or in a group folder) and are named {{example}}.',
       moduleFolderName:
         'Folder "{{name}}" in {{role}}/ is a module folder and must be named {{example}}, after its main file. If it only groups files, name it "({{name}})".',
       nestedModule: 'Module folder "{{name}}" in {{role}}/ can only hold files, not folders.',
@@ -35,8 +36,7 @@ export const fileStructure = {
       groupNotKebabCase: 'Group folder "{{name}}" must be kebab-case inside parentheses, e.g. "(side-panels)".',
       tsxWithoutJsx: '{{file}} has no JSX → rename it to .ts.',
       jsxOutsideComponent: 'JSX is only allowed in a component main file (X/X.tsx). Move it into a component or rename this file to .ts.',
-      apiFileName:
-        'Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of {{methods}}. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
+      apiFileName: 'Operations live in a folder named after them: {{example}}, where <Method> is one of {{methods}}.',
       operationFolderName:
         'Operation folder "{{name}}" must be named use<Method><Name>, where <Method> is one of {{methods}}, e.g. useGetUser.',
       invalidOperationFile:

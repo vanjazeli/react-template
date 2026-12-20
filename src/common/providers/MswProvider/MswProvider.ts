@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 
-import type { ProviderPropsT } from '@/common/types/(props)/ProviderProps.types'
+import type { ProviderPropsT } from '@/common/types/ProviderProps.types'
 
 export const MswProvider = ({ children }: ProviderPropsT) => {
   const [isReady, setIsReady] = useState(false)

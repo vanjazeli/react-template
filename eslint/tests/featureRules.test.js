@@ -13,7 +13,7 @@ const HOME = 'src/features/protected/features/home/features'
 const HOME_PAGE = `${HOME}/HomePage/HomePage.tsx`
 const PROFILE_PAGE = 'src/features/protected/features/profile/features/ProfilePage/ProfilePage.tsx'
 const LOGIN_PAGE = 'src/features/guest/features/login/features/LoginPage/LoginPage.tsx'
-const FORMAT_TIME = 'src/features/protected/utils/formatTime.utils.ts'
+const FORMAT_TIME = 'src/features/protected/utils/formatTime/formatTime.utils.ts'
 
 const HOME_INDEX = 'src/features/protected/features/home/index.ts'
 
@@ -65,7 +65,7 @@ describe('feature-placement: code defined higher than where it is used', () => {
   it('example 1: a util used by one page moves into that page', () => {
     const lint = createProject({
       [FORMAT_TIME]: 'export const formatTime = (date: Date) => date.toISOString()\n',
-      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime.utils']]),
+      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime/formatTime.utils']]),
     })
     assert.deepEqual(lint(FORMAT_TIME), [
       'custom-rules/feature-placement: formatTime.utils.ts lives in "protected" but is only used under "protected/home/HomePage" (by HomePage.tsx) → move it to src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
@@ -79,14 +79,14 @@ describe('feature-placement: code defined higher than where it is used', () => {
       [HOME_PAGE]: null,
       [HOME_INDEX]: null,
       [`${HOME}/home-main/features/HomeMainPage/HomeMainPage.tsx`]: component('HomeMainPage', [
-        ['formatTime', '@/features/protected/utils/formatTime.utils'],
+        ['formatTime', '@/features/protected/utils/formatTime/formatTime.utils'],
       ]),
       [`${HOME}/home-side/features/HomeSidePage/HomeSidePage.tsx`]: component('HomeSidePage', [
-        ['formatTime', '@/features/protected/utils/formatTime.utils'],
+        ['formatTime', '@/features/protected/utils/formatTime/formatTime.utils'],
       ]),
     })
     assert.deepEqual(lint(FORMAT_TIME), [
-      'custom-rules/feature-placement: formatTime.utils.ts lives in "protected" but is only used under "protected/home" (by HomeMainPage.tsx, HomeSidePage.tsx) → move it to src/features/protected/features/home/utils/formatTime.utils.ts',
+      'custom-rules/feature-placement: formatTime.utils.ts lives in "protected" but is only used under "protected/home" (by HomeMainPage.tsx, HomeSidePage.tsx) → move it to src/features/protected/features/home/utils/formatTime/',
     ])
   })
 
@@ -94,8 +94,8 @@ describe('feature-placement: code defined higher than where it is used', () => {
     const lint = createProject({
       [FORMAT_TIME]:
         'export const formatTime = (date: Date) => date.toISOString()\nexport const formatDate = (date: Date) => date.toDateString()\n',
-      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime.utils']]),
-      [PROFILE_PAGE]: component('ProfilePage', [['formatDate', '@/features/protected/utils/formatTime.utils']]),
+      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime/formatTime.utils']]),
+      [PROFILE_PAGE]: component('ProfilePage', [['formatDate', '@/features/protected/utils/formatTime/formatTime.utils']]),
     })
     assert.deepEqual(lint(FORMAT_TIME), [
       'custom-rules/feature-placement: "formatTime" lives in "protected" but is only used under "protected/home/HomePage" (by HomePage.tsx) → split it out of formatTime.utils.ts into src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
@@ -105,14 +105,14 @@ describe('feature-placement: code defined higher than where it is used', () => {
 
   it('a chain of helpers is reported in one run', () => {
     const lint = createProject({
-      'src/features/protected/utils/a.utils.ts': 'export const a = 1\n',
-      'src/features/protected/utils/b.utils.ts': "import { a } from '@/features/protected/utils/a.utils'\n\nexport const b = a + 1\n",
-      [HOME_PAGE]: component('HomePage', [['b', '@/features/protected/utils/b.utils']]),
+      'src/features/protected/utils/a/a.utils.ts': 'export const a = 1\n',
+      'src/features/protected/utils/b/b.utils.ts': "import { a } from '@/features/protected/utils/a/a.utils'\n\nexport const b = a + 1\n",
+      [HOME_PAGE]: component('HomePage', [['b', '@/features/protected/utils/b/b.utils']]),
     })
-    assert.deepEqual(lint('src/features/protected/utils/b.utils.ts'), [
+    assert.deepEqual(lint('src/features/protected/utils/b/b.utils.ts'), [
       'custom-rules/feature-placement: b.utils.ts lives in "protected" but is only used under "protected/home/HomePage" (by HomePage.tsx) → move it to src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
     ])
-    assert.deepEqual(lint('src/features/protected/utils/a.utils.ts'), [
+    assert.deepEqual(lint('src/features/protected/utils/a/a.utils.ts'), [
       'custom-rules/feature-placement: a.utils.ts lives in "protected" but is only used under "protected/home/HomePage" (by b.utils.ts) → move it to src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
     ])
   })
@@ -143,11 +143,11 @@ describe('feature-placement: code defined higher than where it is used', () => {
       [`${HOME}/HomePage/HomePage.utils.ts`]: 'export const homeOnly = () => 1\n',
       [HOME_PAGE]: component('HomePage', [
         ['homeOnly', '@/features/protected/features/home/features/HomePage/HomePage.utils'],
-        ['formatTime', '@/features/protected/utils/formatTime.utils'],
+        ['formatTime', '@/features/protected/utils/formatTime/formatTime.utils'],
       ]),
       [FORMAT_TIME]: 'export const formatTime = (date: Date) => date.toISOString()\n',
-      [PROFILE_PAGE]: component('ProfilePage', [['formatTime', '@/features/protected/utils/formatTime.utils']]),
-      'src/features/protected/utils/unused.utils.ts': 'export const unused = 1\n',
+      [PROFILE_PAGE]: component('ProfilePage', [['formatTime', '@/features/protected/utils/formatTime/formatTime.utils']]),
+      'src/features/protected/utils/unused/unused.utils.ts': 'export const unused = 1\n',
       'src/features/protected/features/home/index.ts':
         "export { HomePage } from '@/features/protected/features/home/features/HomePage/HomePage'\n",
     })
@@ -155,7 +155,7 @@ describe('feature-placement: code defined higher than where it is used', () => {
       `${HOME}/HomePage/HomePage.utils.ts`,
       HOME_PAGE,
       FORMAT_TIME,
-      'src/features/protected/utils/unused.utils.ts',
+      'src/features/protected/utils/unused/unused.utils.ts',
       'src/features/protected/features/home/index.ts',
     ]) {
       assert.deepEqual(lint(path), [], path)
@@ -165,34 +165,35 @@ describe('feature-placement: code defined higher than where it is used', () => {
 
 describe('feature-placement in common', () => {
   const lint = createProject({
-    'src/common/utils/formatPrice.utils.ts': 'export const formatPrice = (value: number) => `${value} EUR`\n',
-    'src/common/utils/formatDate.utils.ts': 'export const formatDate = (date: Date) => date.toDateString()\n',
-    'src/common/utils/unused.utils.ts': 'export const unused = 1\n',
-    'src/common/utils/requestClient.utils.ts':
+    'src/common/utils/formatPrice/formatPrice.utils.ts': 'export const formatPrice = (value: number) => `${value} EUR`\n',
+    'src/common/utils/formatDate/formatDate.utils.ts': 'export const formatDate = (date: Date) => date.toDateString()\n',
+    'src/common/utils/unused/unused.utils.ts': 'export const unused = 1\n',
+    'src/common/utils/requestClient/requestClient.utils.ts':
       '/* eslint-disable custom-rules/feature-placement -- global by design */\nexport const requestClient = () => null\n',
-    'src/common/utils/cn.utils.ts': 'export const cn = (...names: Array<string>) => names.join(" ")\n',
-    'src/common/components/atoms/Badge/Badge.tsx': "import { cn } from '@/common/utils/cn.utils'\n\nexport const Badge = () => cn('a')\n",
+    'src/common/utils/cn/cn.utils.ts': 'export const cn = (...names: Array<string>) => names.join(" ")\n',
+    'src/common/components/atoms/Badge/Badge.tsx':
+      "import { cn } from '@/common/utils/cn/cn.utils'\n\nexport const Badge = () => cn('a')\n",
     [HOME_PAGE]: component('HomePage', [
-      ['formatPrice', '@/common/utils/formatPrice.utils'],
-      ['formatDate', '@/common/utils/formatDate.utils'],
-      ['requestClient', '@/common/utils/requestClient.utils'],
+      ['formatPrice', '@/common/utils/formatPrice/formatPrice.utils'],
+      ['formatDate', '@/common/utils/formatDate/formatDate.utils'],
+      ['requestClient', '@/common/utils/requestClient/requestClient.utils'],
       ['Badge', '@/common/components/atoms/Badge/Badge'],
     ]),
-    [LOGIN_PAGE]: component('LoginPage', [['formatDate', '@/common/utils/formatDate.utils']]),
+    [LOGIN_PAGE]: component('LoginPage', [['formatDate', '@/common/utils/formatDate/formatDate.utils']]),
   })
 
   it('a util used by only one top-level feature is reported', () => {
-    assert.deepEqual(lint('src/common/utils/formatPrice.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/formatPrice/formatPrice.utils.ts'), [
       'custom-rules/feature-placement: formatPrice.utils.ts lives in "common" but is only used under "protected/home/HomePage" (by HomePage.tsx) → move it to src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
     ])
   })
 
   it('shared across top-level features, used inside common, unused, global by design, or a component: not reported', () => {
     for (const path of [
-      'src/common/utils/formatDate.utils.ts',
-      'src/common/utils/cn.utils.ts',
-      'src/common/utils/unused.utils.ts',
-      'src/common/utils/requestClient.utils.ts',
+      'src/common/utils/formatDate/formatDate.utils.ts',
+      'src/common/utils/cn/cn.utils.ts',
+      'src/common/utils/unused/unused.utils.ts',
+      'src/common/utils/requestClient/requestClient.utils.ts',
       'src/common/components/atoms/Badge/Badge.tsx',
     ]) {
       assert.deepEqual(lint(path), [], path)
@@ -204,11 +205,11 @@ describe('feature-boundaries: code used outside its own subtree', () => {
   it('sharing across top-level features points to common', () => {
     const lint = createProject({
       [FORMAT_TIME]: 'export const formatTime = (date: Date) => date.toISOString()\n',
-      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime.utils']]),
-      [LOGIN_PAGE]: component('LoginPage', [['formatTime', '@/features/protected/utils/formatTime.utils']]),
+      [HOME_PAGE]: component('HomePage', [['formatTime', '@/features/protected/utils/formatTime/formatTime.utils']]),
+      [LOGIN_PAGE]: component('LoginPage', [['formatTime', '@/features/protected/utils/formatTime/formatTime.utils']]),
     })
     assert.deepEqual(lint(LOGIN_PAGE), [
-      'custom-rules/feature-boundaries: "guest/login/LoginPage" can\'t import formatTime.utils.ts from "protected", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, LoginPage.tsx) is "common" → move it to src/common/utils/formatTime.utils.ts',
+      'custom-rules/feature-boundaries: "guest/login/LoginPage" can\'t import formatTime.utils.ts from "protected", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, LoginPage.tsx) is "common" → move it to src/common/utils/formatTime/',
     ])
     assert.deepEqual(lint(FORMAT_TIME), [])
   })
@@ -226,7 +227,7 @@ describe('feature-boundaries: code used outside its own subtree', () => {
     })
     assert.deepEqual(lint(HOME_PAGE), [])
     assert.deepEqual(lint(`${HOME}/HomeHeader/HomeHeader.tsx`), [
-      'custom-rules/feature-boundaries: "protected/home/HomeHeader" can\'t import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomeHeader.tsx, HomePage.tsx) is "protected/home" → move it to src/features/protected/features/home/utils/homeOnly.utils.ts',
+      'custom-rules/feature-boundaries: "protected/home/HomeHeader" can\'t import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomeHeader.tsx, HomePage.tsx) is "protected/home" → move it to src/features/protected/features/home/utils/homeOnly/homeOnly.utils.ts',
     ])
   })
 
@@ -254,7 +255,7 @@ describe('feature-boundaries: code used outside its own subtree', () => {
     ])
     const unsaved = "export const ProfilePage = () => import('@/features/protected/features/home/features/HomePage/HomePage.utils')\n"
     assert.deepEqual(lint(PROFILE_PAGE, unsaved), [
-      `custom-rules/feature-boundaries: "protected/profile/ProfilePage" can't import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ProfilePage.tsx, index.ts) is "protected" → move it to src/features/protected/utils/homeOnly.utils.ts`,
+      `custom-rules/feature-boundaries: "protected/profile/ProfilePage" can't import HomePage.utils.ts from "protected/home/HomePage", which is not one of its ancestors. Closest common ancestor of its users (HomePage.tsx, ProfilePage.tsx, index.ts) is "protected" → move it to src/features/protected/utils/homeOnly/homeOnly.utils.ts`,
     ])
   })
 })
@@ -345,12 +346,12 @@ describe('feature-barrels: what a feature exposes', () => {
   it("a leaf's index.ts exports its page and anything else from inside the leaf", () => {
     const lint = createProject({
       [`${HOME_DIR}/components/templates/HomeLayout/HomeLayout.tsx`]: 'export const HomeLayout = () => null\n',
-      [`${HOME_DIR}/utils/homeLoader.utils.ts`]: 'export const homeLoader = () => null\n',
+      [`${HOME_DIR}/utils/homeLoader/homeLoader.utils.ts`]: 'export const homeLoader = () => null\n',
       [`${HOME_DIR}/types/homeSearch.types.ts`]: 'export type HomeSearchT = { tab: string }\n',
       [HOME_INDEX]: [
         pageExport,
         "export { HomeLayout } from '@/features/protected/features/home/components/templates/HomeLayout/HomeLayout'",
-        "export { homeLoader } from '@/features/protected/features/home/utils/homeLoader.utils'",
+        "export { homeLoader } from '@/features/protected/features/home/utils/homeLoader/homeLoader.utils'",
         "export type { HomeSearchT } from '@/features/protected/features/home/types/homeSearch.types'",
         '',
       ].join('\n'),
@@ -360,7 +361,7 @@ describe('feature-barrels: what a feature exposes', () => {
       HOME_INDEX,
       'src/routes/home.tsx',
       `${HOME_DIR}/components/templates/HomeLayout/HomeLayout.tsx`,
-      `${HOME_DIR}/utils/homeLoader.utils.ts`,
+      `${HOME_DIR}/utils/homeLoader/homeLoader.utils.ts`,
     ]) {
       assert.deepEqual(lint(path), [], path)
     }
@@ -373,7 +374,7 @@ describe('feature-barrels: what a feature exposes', () => {
         pageExport,
         "export * from '@/features/protected/features/home/features/HomePage/HomePage'",
         'export const version = 1',
-        "export { formatTime } from '@/features/protected/utils/formatTime.utils'",
+        "export { formatTime } from '@/features/protected/utils/formatTime/formatTime.utils'",
         "export { useState } from 'react'",
         '',
       ].join('\n'),
@@ -385,7 +386,7 @@ describe('feature-barrels: what a feature exposes', () => {
     assert.deepEqual(lint(HOME_INDEX), [
       onlyReExports,
       onlyReExports,
-      outside('@/features/protected/utils/formatTime.utils'),
+      outside('@/features/protected/utils/formatTime/formatTime.utils'),
       outside('react'),
     ])
   })
@@ -407,7 +408,7 @@ describe('feature-barrels: what a feature exposes', () => {
       [HOME_INDEX]: `${pageExport}\nexport { HOME_QUERY } from '@/features/protected/features/home/features/HomePage/HomePage.consts'\n`,
     })
     assert.deepEqual(lint(HOME_INDEX), [
-      'custom-rules/feature-barrels: The index.ts of "protected/home" can\'t re-export "@/features/protected/features/home/features/HomePage/HomePage.consts": it is private to the component "HomePage". To expose it, move it to the feature\'s level: src/features/protected/features/home/consts/HOME_QUERY.consts.ts',
+      'custom-rules/feature-barrels: The index.ts of "protected/home" can\'t re-export "@/features/protected/features/home/features/HomePage/HomePage.consts": it is private to the component "HomePage". To expose it, move it to the feature\'s level: src/features/protected/features/home/consts/homeQuery.consts.ts',
     ])
   })
 
@@ -484,14 +485,14 @@ describe('group folders: (name) only organizes, it is not a level', () => {
 
   it('placement suggestions keep the group in the path', () => {
     const lint = createProject({
-      [PANEL]: component('HomePanel', [['panelWidth', '@/features/protected/utils/panelWidth.utils']]),
-      'src/features/protected/utils/panelWidth.utils.ts': 'export const panelWidth = () => 1\n',
+      [PANEL]: component('HomePanel', [['panelWidth', '@/features/protected/utils/panelWidth/panelWidth.utils']]),
+      'src/features/protected/utils/panelWidth/panelWidth.utils.ts': 'export const panelWidth = () => 1\n',
       [`${HOME}/(panels)/HomePanel/HomePanel.consts.ts`]: 'export const PANEL_SIZE = 1\n',
       [HOME_PAGE]: component('HomePage', [
         ['PANEL_SIZE', '@/features/protected/features/home/features/(panels)/HomePanel/HomePanel.consts'],
       ]),
     })
-    assert.deepEqual(lint('src/features/protected/utils/panelWidth.utils.ts'), [
+    assert.deepEqual(lint('src/features/protected/utils/panelWidth/panelWidth.utils.ts'), [
       'custom-rules/feature-placement: panelWidth.utils.ts lives in "protected" but is only used under "protected/home/HomePanel" (by HomePanel.tsx) → move it to src/features/protected/features/home/features/(panels)/HomePanel/HomePanel.utils.ts',
     ])
     assert.deepEqual(lint(HOME_PAGE), [
@@ -573,8 +574,8 @@ describe('file-structure: folder and file names', () => {
       [`${PAGE_DIR}/api/useGetHome/useGetHome.api.ts`]: 'export const useGetHome = () => null\n',
       'src/features/protected/components/atoms/(badges)/Badge/Badge.tsx': view('Badge'),
       'src/features/protected/components/atoms/Badge/Badge.types.ts': 'export type BadgePropsT = {}\n',
-      'src/features/protected/utils/formatTime.utils.ts': 'export const formatTime = () => null\n',
-      'src/features/protected/hooks/useTimer.hooks.ts': 'export const useTimer = () => null\n',
+      'src/features/protected/utils/formatTime/formatTime.utils.ts': 'export const formatTime = () => null\n',
+      'src/features/protected/hooks/useTimer/useTimer.hooks.ts': 'export const useTimer = () => null\n',
       'src/features/protected/types/(user)/User.types.ts': 'export type UserT = {}\n',
       'src/common/providers/MswProvider/MswProvider.ts': 'export const MswProvider = () => null\n',
       'src/common/consts/endpoints.consts.ts': 'export const ENDPOINTS = {}\n',
@@ -589,14 +590,14 @@ describe('file-structure: folder and file names', () => {
     const lint = lintFiles({
       [HOME_PAGE]: 'export const HomePage = () => null\n',
       [`${PAGE_DIR}/HomePage.utils.tsx`]: 'export const render = () => <div />\n',
-      [`${PAGE_DIR}/api/useGetHome.api.tsx`]: 'export const render = () => <div />\n',
+      [`${PAGE_DIR}/api/useGetHome.api.ts`]: 'export const useGetHome = () => null\n',
     })
     assert.deepEqual(lint(HOME_PAGE), ['custom-rules/file-structure: HomePage.tsx has no JSX → rename it to .ts.'])
     assert.deepEqual(lint(`${PAGE_DIR}/HomePage.utils.tsx`), [
       'custom-rules/file-structure: A component folder only holds HomePage.tsx, HomePage.hooks.ts, HomePage.utils.ts, HomePage.consts.ts, HomePage.types.ts, api/. Every file is named after the folder "HomePage".',
     ])
-    assert.deepEqual(lint(`${PAGE_DIR}/api/useGetHome.api.tsx`), [
-      'custom-rules/file-structure: Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
+    assert.deepEqual(lint(`${PAGE_DIR}/api/useGetHome.api.ts`), [
+      'custom-rules/file-structure: Operations live in a folder named after them: api/useGetHome/useGetHome.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options.',
     ])
   })
 
@@ -629,22 +630,33 @@ describe('file-structure: folder and file names', () => {
     ])
   })
 
-  it('role folder file names', () => {
+  it('utils and hooks live in a folder named after them, consts and types sit flat', () => {
     const lint = lintFiles({
+      'src/common/utils/formatTime.utils.ts': '',
       'src/common/utils/formatTime.ts': '',
-      'src/common/utils/FormatTime.utils.ts': '',
-      'src/common/hooks/timer.hooks.ts': '',
+      'src/common/utils/FormatTime/FormatTime.utils.ts': '',
+      'src/common/hooks/timer/timer.hooks.ts': '',
       'src/common/types/user.types.ts': '',
-      'src/common/consts/endpoints.utils.ts': '',
-      'src/common/utils/(Time)/format.utils.ts': '',
+      'src/common/consts/endpoints/endpoints.consts.ts': '',
+      'src/common/utils/(Time)/format/format.utils.ts': '',
     })
-    const message = (role, example) => [`custom-rules/file-structure: Files in ${role}/ must be named ${example}.${role}.ts.`]
-    assert.deepEqual(lint('src/common/utils/formatTime.ts'), message('utils', 'camelCase'))
-    assert.deepEqual(lint('src/common/utils/FormatTime.utils.ts'), message('utils', 'camelCase'))
-    assert.deepEqual(lint('src/common/hooks/timer.hooks.ts'), message('hooks', 'useCamelCase'))
-    assert.deepEqual(lint('src/common/types/user.types.ts'), message('types', 'PascalCase'))
-    assert.deepEqual(lint('src/common/consts/endpoints.utils.ts'), message('consts', 'camelCase'))
-    assert.deepEqual(lint('src/common/utils/(Time)/format.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/formatTime.utils.ts'), [
+      'custom-rules/file-structure: Files in utils/ live in a folder named after them: utils/formatTime/formatTime.utils.ts.',
+    ])
+    assert.deepEqual(lint('src/common/utils/formatTime.ts'), [
+      'custom-rules/file-structure: Files in utils/ live in a folder named after them: utils/camelCase/camelCase.utils.ts.',
+    ])
+    const folderName = (name, role, example) => [
+      `custom-rules/file-structure: Folder "${name}" in ${role}/ is a module folder and must be named ${example}, after its main file. If it only groups files, name it "(${name})".`,
+    ]
+    assert.deepEqual(lint('src/common/utils/FormatTime/FormatTime.utils.ts'), folderName('FormatTime', 'utils', 'camelCase'))
+    assert.deepEqual(lint('src/common/hooks/timer/timer.hooks.ts'), folderName('timer', 'hooks', 'useCamelCase'))
+    const flat = (role, example) => [
+      `custom-rules/file-structure: Files in ${role}/ sit directly in it (or in a group folder) and are named ${role}/${example}.${role}.ts.`,
+    ]
+    assert.deepEqual(lint('src/common/types/user.types.ts'), flat('types', 'PascalCase'))
+    assert.deepEqual(lint('src/common/consts/endpoints/endpoints.consts.ts'), flat('consts', 'camelCase'))
+    assert.deepEqual(lint('src/common/utils/(Time)/format/format.utils.ts'), [
       'custom-rules/file-structure: Group folder "(Time)" must be kebab-case inside parentheses, e.g. "(side-panels)".',
     ])
   })
@@ -671,7 +683,7 @@ describe('file-structure: folder and file names', () => {
       'custom-rules/file-structure: Module folder "props" only holds props.utils.ts and its private props.consts.ts, props.hooks.ts, props.types.ts or props.utils.ts.',
     ])
     assert.deepEqual(lint('src/common/types/orphan/Orphan.consts.ts'), [
-      'custom-rules/file-structure: Folder "orphan" in types/ is a module folder and must be named PascalCase, after its main file. If it only groups files, name it "(orphan)".',
+      'custom-rules/file-structure: Files in types/ sit directly in it (or in a group folder) and are named types/PascalCase.types.ts.',
     ])
     assert.deepEqual(lint(HOME_PAGE), [
       'custom-rules/file-structure: relativeTime.consts.ts is private to src/common/utils/relativeTime: only files in that folder can import it.',
@@ -734,22 +746,22 @@ describe('file-content: each file only holds what its name says', () => {
 
   it('a hook must call a hook', () => {
     const lint = lintFiles({
-      'src/common/hooks/useTimer.hooks.ts': "import { useState } from 'react'\n\nexport const useTimer = () => useState(0)\n",
-      'src/common/hooks/useSum.hooks.ts': 'export const useSum = (a: number, b: number) => a + b\n',
-      'src/common/hooks/useRoute.hooks.ts': "import { Route } from 'x'\n\nexport const useRoute = () => Route.useParams()\n",
-      'src/common/hooks/useLoad.hooks.ts': "import { use } from 'react'\n\nexport const useLoad = (p: Promise<number>) => use(p)\n",
+      'src/common/hooks/useTimer/useTimer.hooks.ts': "import { useState } from 'react'\n\nexport const useTimer = () => useState(0)\n",
+      'src/common/hooks/useSum/useSum.hooks.ts': 'export const useSum = (a: number, b: number) => a + b\n',
+      'src/common/hooks/useRoute/useRoute.hooks.ts': "import { Route } from 'x'\n\nexport const useRoute = () => Route.useParams()\n",
+      'src/common/hooks/useLoad/useLoad.hooks.ts': "import { use } from 'react'\n\nexport const useLoad = (p: Promise<number>) => use(p)\n",
     })
-    assert.deepEqual(lint('src/common/hooks/useTimer.hooks.ts'), [])
-    assert.deepEqual(lint('src/common/hooks/useRoute.hooks.ts'), [])
-    assert.deepEqual(lint('src/common/hooks/useLoad.hooks.ts'), [])
-    assert.deepEqual(lint('src/common/hooks/useSum.hooks.ts'), [
+    assert.deepEqual(lint('src/common/hooks/useTimer/useTimer.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useRoute/useRoute.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useLoad/useLoad.hooks.ts'), [])
+    assert.deepEqual(lint('src/common/hooks/useSum/useSum.hooks.ts'), [
       'custom-rules/file-content: useSum calls no hook, so it is not a hook → rename it without "use" and move it to a .utils.ts file.',
     ])
   })
 
   it('utils, consts and types only hold their own kind', () => {
     const lint = lintFiles({
-      'src/common/utils/formatTime.utils.ts': [
+      'src/common/utils/formatTime/formatTime.utils.ts': [
         'type UnitT = string',
         'const UNITS = []',
         'const pad = () => null',
@@ -760,7 +772,7 @@ describe('file-content: each file only holds what its name says', () => {
       'src/common/types/Status.types.ts': 'export enum StatusE { Active }\n',
       'src/common/types/User.types.ts': 'type IdT = string\nexport type UserT = { id: IdT }\n',
     })
-    assert.deepEqual(lint('src/common/utils/formatTime.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/formatTime/formatTime.utils.ts'), [
       'custom-rules/file-content: type "UnitT" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .types.ts file.',
       'custom-rules/file-content: const "UNITS" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .consts.ts file.',
       'custom-rules/file-content: hook "useFormat" doesn\'t belong in a .utils.ts file, which only holds camelCase functions → move it to a .hooks.ts file.',
@@ -778,26 +790,26 @@ describe('file-content: each file only holds what its name says', () => {
 
   it('role folder files hold one export named after the file, component private files may hold several', () => {
     const lint = lintFiles({
-      'src/common/utils/formatTime.utils.ts': 'export const formatDate = () => null\n',
-      'src/common/utils/parse.utils.ts': 'export const parse = () => null\nexport const parseAll = () => null\n',
+      'src/common/utils/formatTime/formatTime.utils.ts': 'export const formatDate = () => null\n',
+      'src/common/utils/parse/parse.utils.ts': 'export const parse = () => null\nexport const parseAll = () => null\n',
       [`${BADGE}.utils.ts`]: 'export const a = () => null\nexport const b = () => null\n',
-      'src/common/utils/side.utils.ts': "console.log('x')\nexport { a } from 'x'\n",
+      'src/common/utils/side/side.utils.ts': "console.log('x')\nexport { a } from 'x'\n",
     })
-    assert.deepEqual(lint('src/common/utils/formatTime.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/formatTime/formatTime.utils.ts'), [
       'custom-rules/file-content: formatTime.utils.ts must export formatTime, named after the file, not "formatDate".',
     ])
-    assert.deepEqual(lint('src/common/utils/parse.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/parse/parse.utils.ts'), [
       'custom-rules/file-content: parse.utils.ts holds a single export, parse. Move parseAll to their own files.',
     ])
     assert.deepEqual(lint(`${BADGE}.utils.ts`), [])
-    assert.deepEqual(lint('src/common/utils/side.utils.ts'), [
+    assert.deepEqual(lint('src/common/utils/side/side.utils.ts'), [
       'custom-rules/file-content: Only imports and declarations are allowed at the top level of side.utils.ts.',
       "custom-rules/file-content: Export where you declare: `export { … }` and re-exports are only allowed in a feature's index.ts.",
     ])
   })
 })
 
-describe('api: one operation per file or folder, used only from hooks', () => {
+describe('api: one folder per operation, used only from hooks', () => {
   const API_RULES = { 'custom-rules/file-structure': 'error', 'custom-rules/file-content': 'error' }
   const HEADER = `${HOME}/HomeHeader`
   const OPERATION = `${HEADER}/api/useGetHomeHeader/useGetHomeHeader`
@@ -817,13 +829,13 @@ describe('api: one operation per file or folder, used only from hooks', () => {
       'const mockTitle = () => TITLES[0]',
       'export const handler = [createMswHandler({ url: GET_HOME_HEADER_URL, handler: mockTitle })]',
     ].join('\n'),
-    'src/features/protected/features/home/api/useGetHomeProducts.api.ts':
+    'src/features/protected/features/home/api/useGetHomeProducts/useGetHomeProducts.api.ts':
       "import { useQuery } from '@tanstack/react-query'\n\nexport const useGetHomeProducts = () => useQuery({ queryKey: [HOME_PRODUCTS_URL] })\n",
-    'src/common/api/useDeleteSession.api.ts':
+    'src/common/api/useDeleteSession/useDeleteSession.api.ts':
       "import { useMutation } from '@tanstack/react-query'\n\nexport const useDeleteSession = () => useMutation({ mutationFn: () => null })\n",
   }
 
-  it('operations sit in api/ at any level, as one file or an operation folder', () => {
+  it('operations sit in an operation folder in api/ at any level', () => {
     const lint = createProject(VALID, API_RULES)
     for (const path of Object.keys(VALID)) assert.deepEqual(lint(path), [], path)
   })
@@ -839,7 +851,7 @@ describe('api: one operation per file or folder, used only from hooks', () => {
       { 'custom-rules/file-structure': 'error' }
     )
     assert.deepEqual(lint('src/common/api/getUser.api.ts'), [
-      'custom-rules/file-structure: Files directly in api/ must be named use<Method><Name>.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options. Put other operation files in an operation folder: api/useGetX/useGetX.types.ts.',
+      'custom-rules/file-structure: Operations live in a folder named after them: api/use<Method><Name>/use<Method><Name>.api.ts, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options.',
     ])
     assert.deepEqual(lint('src/common/api/useFetchUser/useFetchUser.api.ts'), [
       'custom-rules/file-structure: Operation folder "useFetchUser" must be named use<Method><Name>, where <Method> is one of Get|Post|Put|Patch|Delete|Head|Options, e.g. useGetUser.',
@@ -878,24 +890,24 @@ describe('api: one operation per file or folder, used only from hooks', () => {
       {
         ...VALID,
         [`${OPERATION}.api.ts`]: query('useGetHomeHeader', 'GET_HOME_HEADER_URL', 'useMutation'),
-        'src/common/api/useDeleteUser.api.ts': "export const useDeleteUser = () => useQuery({ queryKey: ['user'] })\n",
-        'src/common/api/useGetUser.api.ts': "export const useGetUser = () => useQuery({ queryKey: ['user', USER_URL] })\n",
-        'src/common/api/useHeadUser.api.ts': 'export const useHeadUser = () => useInfiniteQuery({ queryKey: USER_KEYS })\n',
-        'src/common/api/usePostUser.api.ts': 'type UsePostUserPropsT = {}\nexport const usePostUser = () => useMutation({})\n',
+        'src/common/api/useDeleteUser/useDeleteUser.api.ts': "export const useDeleteUser = () => useQuery({ queryKey: ['user'] })\n",
+        'src/common/api/useGetUser/useGetUser.api.ts': "export const useGetUser = () => useQuery({ queryKey: ['user', USER_URL] })\n",
+        'src/common/api/useHeadUser/useHeadUser.api.ts': 'export const useHeadUser = () => useInfiniteQuery({ queryKey: USER_KEYS })\n',
+        'src/common/api/usePostUser/usePostUser.api.ts': 'type UsePostUserPropsT = {}\nexport const usePostUser = () => useMutation({})\n',
       },
       API_RULES
     )
     assert.deepEqual(lint(`${OPERATION}.api.ts`), [
       'custom-rules/file-content: useGetHomeHeader is a Get operation, so it must call useQuery or useInfiniteQuery or useSuspenseQuery or useSuspenseInfiniteQuery.',
     ])
-    assert.deepEqual(lint('src/common/api/useDeleteUser.api.ts'), [
+    assert.deepEqual(lint('src/common/api/useDeleteUser/useDeleteUser.api.ts'), [
       'custom-rules/file-content: useDeleteUser is a Delete operation, so it must call useMutation.',
     ])
     const queryKey = name =>
       `custom-rules/file-content: The queryKey of ${name} must be an array that starts with the operation's URL constant (…_URL), e.g. [GET_USER_URL, id].`
-    assert.deepEqual(lint('src/common/api/useGetUser.api.ts'), [queryKey('useGetUser')])
-    assert.deepEqual(lint('src/common/api/useHeadUser.api.ts'), [queryKey('useHeadUser')])
-    assert.deepEqual(lint('src/common/api/usePostUser.api.ts'), [
+    assert.deepEqual(lint('src/common/api/useGetUser/useGetUser.api.ts'), [queryKey('useGetUser')])
+    assert.deepEqual(lint('src/common/api/useHeadUser/useHeadUser.api.ts'), [queryKey('useHeadUser')])
+    assert.deepEqual(lint('src/common/api/usePostUser/usePostUser.api.ts'), [
       'custom-rules/file-content: type "UsePostUserPropsT" doesn\'t belong in a .api.ts file, which only holds one exported operation hook, use<Method><Name>, named after the file → move it to a .types.ts file.',
     ])
   })
@@ -942,7 +954,7 @@ describe('api: one operation per file or folder, used only from hooks', () => {
           'export type GetHomeHeaderPropsT = {}',
           'export type HeaderItemT = {}',
         ].join('\n'),
-        'src/common/api/usePostUser.api.ts': 'export const usePostUser = ({ id }: { id: string }) => useMutation({})\n',
+        'src/common/api/usePostUser/usePostUser.api.ts': 'export const usePostUser = ({ id }: { id: string }) => useMutation({})\n',
       },
       API_RULES
     )
@@ -953,7 +965,7 @@ describe('api: one operation per file or folder, used only from hooks', () => {
       rename('HomeHeaderParamsT', 'GetHomeHeaderParamsT'),
       rename('GetHomeHeaderPropsT', 'UseGetHomeHeaderPropsT'),
     ])
-    assert.deepEqual(lint('src/common/api/usePostUser.api.ts'), [
+    assert.deepEqual(lint('src/common/api/usePostUser/usePostUser.api.ts'), [
       'custom-rules/file-content: The props type of usePostUser is written inline → declare it as UsePostUserPropsT in usePostUser.types.ts.',
     ])
   })
@@ -962,7 +974,7 @@ describe('api: one operation per file or folder, used only from hooks', () => {
     const lint = createProject(
       {
         ...VALID,
-        'src/common/api/usePutUser.api.ts': [
+        'src/common/api/usePutUser/usePutUser.api.ts': [
           'export const usePutUser = () => {',
           '  const { requestClient } = createRequestClient()',
           '  return useMutation({',
@@ -981,6 +993,6 @@ describe('api: one operation per file or folder, used only from hooks', () => {
     )
     const message = method =>
       `custom-rules/file-content: requestClient.${method}(…) in usePutUser must take its URL from a …_URL constant, e.g. GET_USER_URL or \`\${GET_USER_URL}/\${id}\`, not a hardcoded string.`
-    assert.deepEqual(lint('src/common/api/usePutUser.api.ts'), [message('post'), message('delete')])
+    assert.deepEqual(lint('src/common/api/usePutUser/usePutUser.api.ts'), [message('post'), message('delete')])
   })
 })
