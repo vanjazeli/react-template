@@ -145,6 +145,22 @@ export default defineConfig([
         },
         {
           selector: 'variable',
+          format: ['camelCase', 'PascalCase'],
+          failureMessage:
+            'Local variables must be in camelCase (or PascalCase for components). UPPER_CASE is only for module-level constants',
+        },
+        {
+          selector: 'variable',
+          modifiers: ['global'],
+          format: ['camelCase', 'PascalCase', 'UPPER_CASE'],
+        },
+        {
+          selector: 'variable',
+          modifiers: ['destructured'],
+          format: null,
+        },
+        {
+          selector: 'variable',
           modifiers: ['global', 'const', 'exported'],
           types: ['array', 'number', 'string', 'boolean'],
           format: ['UPPER_CASE'],
