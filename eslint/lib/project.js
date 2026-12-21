@@ -5,7 +5,6 @@ import { extractModuleInfo } from './extractModuleInfo.js'
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx']
 const RESOLVE_SUFFIXES = ['', ...SOURCE_EXTENSIONS, ...SOURCE_EXTENSIONS.map(extension => `${sep}index${extension}`)]
-const DEFAULT_CHECKED_COMMON_FOLDERS = ['api', 'consts', 'hooks', 'types', 'utils']
 
 const SNAPSHOT_TTL_MS = 1000
 
@@ -16,7 +15,6 @@ export const getFeatureSettings = context => {
   const settings = context.settings?.features ?? {}
   return {
     srcDir: resolve(settings.srcDir ?? join(context.cwd, 'src')),
-    checkedCommonFolders: settings.checkedCommonFolders ?? DEFAULT_CHECKED_COMMON_FOLDERS,
   }
 }
 
@@ -82,7 +80,7 @@ const createSnapshot = settings => {
 }
 
 export const getSnapshot = settings => {
-  const key = `${settings.srcDir}|${settings.checkedCommonFolders.join(',')}`
+  const key = settings.srcDir
   const existing = snapshots.get(key)
   if (existing && Date.now() - existing.createdAt < SNAPSHOT_TTL_MS) return existing
   const snapshot = createSnapshot(settings)
@@ -147,7 +145,6 @@ export const getFileLevel = (snapshot, file) => {
       placement: snapshot.root,
       inFeatures: false,
       inCommon,
-      commonFolder: inCommon && rel.includes(sep) ? rel.split(sep)[0] : null,
       isUnitEntry: false,
       isFeatureIndex: false,
     }
@@ -181,7 +178,6 @@ export const getFileLevel = (snapshot, file) => {
       placement: isUnitEntry ? level.parent : level,
       inFeatures: true,
       inCommon: false,
-      commonFolder: null,
       isLoose,
       isUnitEntry,
       isFeatureIndex,

@@ -17,8 +17,7 @@ const isExemptFile = (file, fileLevel) =>
 const isPlacementCandidate = (snapshot, file) => {
   const fileLevel = getFileLevel(snapshot, file)
   if (isExemptFile(file, fileLevel)) return false
-  if (fileLevel.inFeatures) return true
-  return fileLevel.inCommon && snapshot.checkedCommonFolders.includes(fileLevel.commonFolder)
+  return fileLevel.inFeatures
 }
 
 export const clampForComponent = (file, level) => (isComponentFile(file) && level.kind === 'unit' ? level.parent : level)

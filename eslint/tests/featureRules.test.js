@@ -168,33 +168,21 @@ describe('feature-placement in common', () => {
     'src/common/utils/formatPrice/formatPrice.utils.ts': 'export const formatPrice = (value: number) => `${value} EUR`\n',
     'src/common/utils/formatDate/formatDate.utils.ts': 'export const formatDate = (date: Date) => date.toDateString()\n',
     'src/common/utils/unused/unused.utils.ts': 'export const unused = 1\n',
-    'src/common/utils/requestClient/requestClient.utils.ts':
-      '/* eslint-disable custom-rules/feature-placement -- global by design */\nexport const requestClient = () => null\n',
-    'src/common/utils/cn/cn.utils.ts': 'export const cn = (...names: Array<string>) => names.join(" ")\n',
-    'src/common/components/atoms/Badge/Badge.tsx':
-      "import { cn } from '@/common/utils/cn/cn.utils'\n\nexport const Badge = () => cn('a')\n",
+    'src/common/api/useGetUser/useGetUser.api.ts': 'export const useGetUser = () => null\n',
     [HOME_PAGE]: component('HomePage', [
       ['formatPrice', '@/common/utils/formatPrice/formatPrice.utils'],
       ['formatDate', '@/common/utils/formatDate/formatDate.utils'],
-      ['requestClient', '@/common/utils/requestClient/requestClient.utils'],
-      ['Badge', '@/common/components/atoms/Badge/Badge'],
+      ['useGetUser', '@/common/api/useGetUser/useGetUser.api'],
     ]),
     [LOGIN_PAGE]: component('LoginPage', [['formatDate', '@/common/utils/formatDate/formatDate.utils']]),
   })
 
-  it('a util used by only one top-level feature is reported', () => {
-    assert.deepEqual(lint('src/common/utils/formatPrice/formatPrice.utils.ts'), [
-      'custom-rules/feature-placement: formatPrice.utils.ts lives in "common" but is only used under "protected/home/HomePage" (by HomePage.tsx) → move it to src/features/protected/features/home/features/HomePage/HomePage.utils.ts',
-    ])
-  })
-
-  it('shared across top-level features, used inside common, unused, global by design, or a component: not reported', () => {
+  it('code in common is never asked to move down, however many features use it', () => {
     for (const path of [
+      'src/common/utils/formatPrice/formatPrice.utils.ts',
       'src/common/utils/formatDate/formatDate.utils.ts',
-      'src/common/utils/cn/cn.utils.ts',
       'src/common/utils/unused/unused.utils.ts',
-      'src/common/utils/requestClient/requestClient.utils.ts',
-      'src/common/components/atoms/Badge/Badge.tsx',
+      'src/common/api/useGetUser/useGetUser.api.ts',
     ]) {
       assert.deepEqual(lint(path), [], path)
     }
@@ -931,14 +919,14 @@ describe('api: one folder per operation, used only from hooks', () => {
     ])
   })
 
-  it('an operation in common/api used by one page moves down as a whole folder', () => {
+  it('an operation in a feature used by one page moves down as a whole folder', () => {
     const lint = createProject({
-      'src/common/api/useGetUser/useGetUser.api.ts': 'export const useGetUser = () => null\n',
+      'src/features/protected/api/useGetUser/useGetUser.api.ts': 'export const useGetUser = () => null\n',
       [`${HOME}/HomePage/HomePage.hooks.ts`]:
-        "import { useGetUser } from '@/common/api/useGetUser/useGetUser.api'\n\nexport const useHomePage = () => useGetUser()\n",
+        "import { useGetUser } from '@/features/protected/api/useGetUser/useGetUser.api'\n\nexport const useHomePage = () => useGetUser()\n",
     })
-    assert.deepEqual(lint('src/common/api/useGetUser/useGetUser.api.ts'), [
-      'custom-rules/feature-placement: useGetUser.api.ts lives in "common" but is only used under "protected/home/HomePage" (by HomePage.hooks.ts) → move it to src/features/protected/features/home/features/HomePage/api/useGetUser/',
+    assert.deepEqual(lint('src/features/protected/api/useGetUser/useGetUser.api.ts'), [
+      'custom-rules/feature-placement: useGetUser.api.ts lives in "protected" but is only used under "protected/home/HomePage" (by HomePage.hooks.ts) → move it to src/features/protected/features/home/features/HomePage/api/useGetUser/',
     ])
   })
 
