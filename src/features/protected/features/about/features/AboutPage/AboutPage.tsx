@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router'
 
+import { Stack } from '@/common/components/atoms/Stack/Stack'
 import { Typography } from '@/common/components/atoms/Typography/Typography'
 
 export const AboutPage = () => {
   return (
-    <div>
-      <Typography variant="h1">About</Typography>
+    <Stack gap="lg" className="py-8">
+      <Typography variant="h1">Welcome to about page</Typography>
       <Link to="/home">Home</Link>
-    </div>
+    </Stack>
   )
 }

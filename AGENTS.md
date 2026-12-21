@@ -4,7 +4,7 @@ React + TypeScript + Vite, TanStack Router (file routes), TanStack Query, axios,
 
 Every rule below is enforced by ESLint (custom rules in `eslint/`, config in `eslint.config.js`). **When you finish a change, run `npm run lint:check` and fix every error before you stop.** The error messages tell you exactly what to move or rename and where. Never disable a rule to make an error go away; if a rule seems wrong for the case, stop and ask.
 
-Before committing: `npm run precommit` (prettier, eslint, tsc). Run `npm run format:fix` and `npm run lint:fix` to fix import order, `import type` and formatting automatically.
+Before committing: `npm run precommit` (prettier, eslint, tsc, knip for unused files, exports and dependencies, and the eslint rule tests). Run `npm run format:fix` and `npm run lint:fix` to fix import order, `import type` and formatting automatically.
 
 ## 1. Layers and dependency flow
 
@@ -17,7 +17,7 @@ src/setup    → app bootstrap: main.tsx, App.tsx, router, i18n, styles
 
 Imports only flow one way: **common → features → routes → setup**. `common` imports nothing from the other three, `features` never imports `routes` or `setup`, and so on.
 
-Imports are always absolute with the `@/` prefix: `@/common/…`, `@/features/…`. No relative imports (`./`, `../`), no `@common/…`. Never import from `@/common/components/ui` (raw shadcn output): move the component into an atomic folder first (see 4.1).
+Imports are always absolute with the `@/` prefix: `@/common/…`, `@/features/…`. No relative imports (`./`, `../`), no `@common/…`. Never import from `@/common/components/ui` (raw shadcn output): move the component into an atomic folder first (see 4.1). Add shadcn components with `npm run ui:add <name>`; to update shadcn itself, follow `SHADCN.md`.
 
 ## 2. The feature tree
 
@@ -91,6 +91,12 @@ components/molecules/…   components/organisms/…   components/templates/…
 Units (PascalCase folders in a leaf's `features/`) are components too but have no atomic folder.
 
 `.hooks.ts`, `.utils.ts`, `.consts.ts`, `.types.ts` of a shared component are private: only files in that component's folder may import them. If other code needs one of them, move it to a role folder at the CCA. Units have no privacy, but the CCA rule (3) still applies.
+
+**Adding a shadcn component.** `src/common/components/ui/` is a temporary, git-ignored install folder, not part of the project. Nothing may import from it (enforced by ESLint).
+
+1. `npm run ui:add <name>` installs the component into `src/common/components/ui/` (pinned shadcn version, Base UI).
+2. Move it into an atomic folder, e.g. `src/common/components/atoms/Button/`, and split it to follow the rules: `Button.tsx` with one component, variants (`cva`) in `Button.consts.ts` as `BUTTON_VARIANTS`, props in `Button.types.ts` as `ButtonPropsT`. Compound components (e.g. `Card` + `CardHeader`) become one folder per part.
+3. Delete the file from `components/ui/` and add the component to the table in `SHADCN.md`.
 
 ### 4.2 Providers (common only)
 

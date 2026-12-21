@@ -205,7 +205,7 @@ export default defineConfig([
             {
               group: ['@/common/components/ui', '@/common/components/ui/*'],
               message:
-                'Do not import from components/ui. Move the component into the matching components subfolder (atoms, molecules, organisms or templates), align it with to fit the project conventions, and import it from there.',
+                'Do not import from components/ui: it is only a temporary, git-ignored folder where `npm run ui:add` installs shadcn components. Move the component into the matching components subfolder (atoms, molecules, organisms or templates), align it with the project conventions, and import it from there.',
             },
           ],
         },

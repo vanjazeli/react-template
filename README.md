@@ -1,73 +1,49 @@
-# React + TypeScript + Vite
+# React Template
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite, TanStack Router and Query, Tailwind, shadcn/ui (Base UI), MSW.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Requires Node 22.13+ (or 24+).
 
-## React Compiler
+1. Install and run:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+   ```sh
+   npm install
+   cp .env.example .env
+   npm run dev
+   ```
 
-## Expanding the ESLint configuration
+   Open http://localhost:5173. With `VITE_MSW_ENABLED=true` (the default) the API is mocked, so you can log in with any email and password.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+2. Recommended when starting a new project: update shadcn/ui to its latest version once, by following [SHADCN.md](SHADCN.md) (or point your coding agent to it). Commit the result before writing any code.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+3. Start coding: read [AGENTS.md](AGENTS.md) first, or point your coding agent to it.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+In VS Code, install the recommended extensions (prompted on open): files are formatted and lint-fixed on save.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## Environment
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+| Variable           | Meaning                                       |
+| ------------------ | --------------------------------------------- |
+| `VITE_BACKEND_URL` | API base URL (`https://api.example.com`)      |
+| `VITE_MSW_ENABLED` | `true` mocks the API in dev with MSW handlers |
 
-```js
-// eslint.config.js
-import reactDom from 'eslint-plugin-react-dom'
-import reactX from 'eslint-plugin-react-x'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Script                  | Does                                                                                                                          |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Start the dev server                                                                                                          |
+| `npm run build`         | Type-check and build to `dist/`                                                                                               |
+| `npm run precommit`     | knip, rule tests, Prettier, TypeScript and ESLint (runs on commit)                                                            |
+| `npm run lint:fix`      | Fix lint errors that can be fixed automatically                                                                               |
+| `npm run format:fix`    | Format all files                                                                                                              |
+| `npm run ui:add <name>` | Install a shadcn component into the temporary `components/ui/` folder; move it into `components/atoms` (etc.) before using it |
+
+## Why shadcn/ui is pinned
+
+shadcn/ui is not a library: `ui:add` copies a component's source into this project, and from then on we own and adapt that code. Updating shadcn later would mean re-pulling components over our changes, which can break them or lose those changes. So shadcn is updated once, when a project starts (see Setup), and then stays pinned: `npm run ui:add` always installs components from that same version, so every component in the project comes from one consistent version.
+
+## Conventions
+
+Folder structure, naming and file rules are enforced by ESLint. Read [AGENTS.md](AGENTS.md) before adding code, or point your coding agent to it. To update shadcn/ui, read [SHADCN.md](SHADCN.md), or point your coding agent to it.

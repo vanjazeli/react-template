@@ -1,4 +1,5 @@
 @theme {
   --font-sans: system-ui, sans-serif;
+  --font-heading: var(--font-sans);
   --font-mono: ui-monospace, monospace;
 }
